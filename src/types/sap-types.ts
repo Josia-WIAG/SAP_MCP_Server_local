@@ -9,6 +9,11 @@ export interface ODataService {
   metadataUrl: string;
   entitySets: string[];
   metadata: ServiceMetadata | null;
+  technicalName?: string;
+  serviceGroup?: string;
+  systemAlias?: string;
+  repositoryId?: string;
+  fallbackService?: ODataService;
 }
 
 export interface ServiceMetadata {
@@ -29,6 +34,7 @@ export interface EntityType {
   updatable: boolean;
   deletable: boolean;
   addressable: boolean;
+  isParameterEntity?: boolean;
 }
 
 export interface Property {

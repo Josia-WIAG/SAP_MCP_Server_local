@@ -1,17 +1,15 @@
 {
-  "name": "btp-sap-odata-to-mcp-server",
+  "name": "sap-mcp-server-local",
   "version": "1.0.1",
-  "description": "Enterprise SAP OData to MCP Server with AI capabilities and Cloud Foundry integration",
-  "//": "NOTE: @sap/xsenv@5.6.1 warning from @sap-cloud-sdk/connectivity is non-critical - Node.js 24 works fine with backward compatibility",
+  "description": "Local MCP server for SAP OData V2/V4 with filtered discovery and on-demand metadata",
   "license": "MIT",
-  "mcpName": "io.github.Raistlin82/btp-sap-odata-to-mcp-server-optimized",
-  "homepage": "https://github.com/Raistlin82/btp-sap-odata-to-mcp-server-optimized#readme",
+  "homepage": "https://github.com/Josia-WIAG/SAP_MCP_Server_local#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Raistlin82/btp-sap-odata-to-mcp-server-optimized.git"
+    "url": "https://github.com/Josia-WIAG/SAP_MCP_Server_local.git"
   },
   "bugs": {
-    "url": "https://github.com/Raistlin82/btp-sap-odata-to-mcp-server-optimized/issues"
+    "url": "https://github.com/Josia-WIAG/SAP_MCP_Server_local/issues"
   },
   "keywords": [
     "mcp",
@@ -40,14 +38,18 @@
   ],
   "type": "module",
   "engines": {
-    "node": "18.x || 20.x || 22.x",
+    "node": ">=22.23.4 <23",
     "npm": ">=8.0.0"
   },
   "scripts": {
-    "build": "tsc && cp -r src/public dist/",
+    "build": "tsc && node scripts/copy-public.mjs",
     "build:watch": "tsc --watch",
     "prebuild": "echo 'Quality checks available: npm run quality'",
     "start": "node dist/index.js",
+    "setup:local": "node scripts/setup-local.mjs",
+    "check:local": "node scripts/start-local.mjs --check",
+    "start:local": "npm run build && node scripts/start-local.mjs",
+    "test:local-setup": "node --test tests/test-local-setup.mjs",
     "start:http": "npm run build && node dist/index.js",
     "start:stdio": "npm run build && node dist/mcp-server.js",
     "mcp": "npm run build && node mcp-stdio.js",
@@ -78,7 +80,7 @@
     "build:btp": "mbt build",
     "deploy:btp": "cf deploy ./mta_archives/btp-sap-odata-to-mcp-server-optimized_1.0.1.mtar",
     "prepublishOnly": "npm run build",
-    "prepare": "if [ \"$NODE_ENV\" != \"production\" ] && [ \"$CI\" != \"true\" ]; then husky; fi"
+    "prepare": "node scripts/prepare-hooks.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.1",

@@ -9,6 +9,7 @@ import {
   DestinationType,
 } from '../types/destination-types.js';
 import { NETWORK_TIMEOUTS } from '../constants/timeouts.js';
+import { loadODataPreferences } from './odata-preferences.js';
 
 /**
  * Centralized configuration management with multi-source support
@@ -123,7 +124,16 @@ export class Config {
     this.config.set('odata.discoveryMode', process.env.ODATA_DISCOVERY_MODE || 'whitelist');
 
     // Maximum services to discover (prevents overwhelming the system)
-    this.config.set('odata.maxServices', parseInt(process.env.ODATA_MAX_SERVICES || '50'));
+    this.config.set('odata.maxServices', parseInt(process.env.ODATA_MAX_SERVICES || '200'));
+    const concurrency = Number(process.env.ODATA_METADATA_CONCURRENCY || '4');
+    const metadataTimeout = Number(process.env.ODATA_METADATA_TIMEOUT || '60000');
+    if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8 ||
+        !Number.isFinite(metadataTimeout) || metadataTimeout < 1000 || metadataTimeout > 300000) {
+      throw new Error('Invalid OData metadata concurrency or timeout');
+    }
+    this.config.set('odata.metadataConcurrency', concurrency);
+    this.config.set('odata.metadataTimeout', metadataTimeout);
+    this.config.set('odata.equivalenceRules', loadODataPreferences());
   }
 
   /**
@@ -268,7 +278,7 @@ export class Config {
   /**
    * Check if a service ID matches the configured patterns
    */
-  isServiceAllowed(serviceId: string): boolean {
+  isServiceAllowed(serviceId: string, alternateNames: string[] = []): boolean {
     const allowAll = this.get('odata.allowAllServices', false);
     if (allowAll) {
       return true;
@@ -279,7 +289,8 @@ export class Config {
     const exclusionPatterns = this.get('odata.exclusionPatterns', []);
 
     // Check exclusion patterns first
-    if (this.matchesAnyPattern(serviceId, exclusionPatterns)) {
+    const names = [serviceId, ...alternateNames];
+    if (names.some(name => this.matchesAnyPattern(name, exclusionPatterns))) {
       return false;
     }
 
@@ -289,7 +300,7 @@ export class Config {
     }
 
     // Check inclusion patterns
-    return this.matchesAnyPattern(serviceId, servicePatterns);
+    return names.some(name => this.matchesAnyPattern(name, servicePatterns));
   }
 
   /**
@@ -349,7 +360,7 @@ export class Config {
    * Get the maximum number of services to discover
    */
   getMaxServices(): number {
-    return this.get('odata.maxServices', 50);
+    return this.get('odata.maxServices', 200);
   }
 
   /**
@@ -361,7 +372,7 @@ export class Config {
       discoveryMode: this.get('odata.discoveryMode', 'whitelist'),
       servicePatterns: this.get('odata.servicePatterns', []),
       exclusionPatterns: this.get('odata.exclusionPatterns', []),
-      maxServices: this.get('odata.maxServices', 50),
+      maxServices: this.get('odata.maxServices', 200),
     };
   }
 

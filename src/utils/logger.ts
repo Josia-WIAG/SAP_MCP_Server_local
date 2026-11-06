@@ -28,9 +28,14 @@ const SENSITIVE_FIELDS = [
 /**
  * Sanitizes log data by masking sensitive information
  */
-function sanitizeLogData(data: unknown): unknown {
+function sanitizeLogData(data: unknown, ancestors = new Set<object>()): unknown {
   if (data === null || data === undefined) {
     return data;
+  }
+
+  if (typeof data === 'object') {
+    if (ancestors.has(data)) return '[Circular]';
+    ancestors.add(data);
   }
 
   // If it's a primitive type, return as-is (strings, numbers, booleans)
@@ -40,7 +45,9 @@ function sanitizeLogData(data: unknown): unknown {
 
   // Handle arrays
   if (Array.isArray(data)) {
-    return data.map(item => sanitizeLogData(item));
+    const result = data.map(item => sanitizeLogData(item, ancestors));
+    ancestors.delete(data);
+    return result;
   }
 
   // Handle objects
@@ -71,10 +78,11 @@ function sanitizeLogData(data: unknown): unknown {
         }
       } else {
         // Recursively sanitize nested objects
-        sanitized[key] = sanitizeLogData(value);
+        sanitized[key] = sanitizeLogData(value, ancestors);
       }
     }
 
+    ancestors.delete(data);
     return sanitized;
   }
 

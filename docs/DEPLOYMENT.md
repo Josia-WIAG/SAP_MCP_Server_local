@@ -68,78 +68,25 @@ After the deployment, the application will start and automatically bind to the p
     curl https://your-app-name.cfapps.region.hana.ondemand.com/health
     ```
 
-## 2. Configuration for Local Development
+## 2. Local installation
 
-To develop and test the application locally.
+For this local variant, follow [README.local.md](../README.local.md). It uses direct HTTPS access to SAP, loopback-only MCP, and Node.js 22 from version 22.23.4. BTP services and IAS credentials are not required for the local quickstart.
 
-### Prerequisites
-
--   Node.js >= 18
--   A correctly configured `.env` file.
-
-### Step 1: Environment Setup
-
-1.  **Clone the Repository** and install dependencies:
-
-    ```bash
-    git clone <this-repo>
-    cd btp-sap-odata-to-mcp-server-optimized
-    npm install
-    ```
-
-2.  **Create and configure the `.env` file**:
-
-    ```bash
-    cp .env.example .env
-    ```
-
-3.  **Edit the `.env` file** with the credentials of your SAP IAS tenant (for authentication) and other necessary configurations for development. Set `NODE_ENV=development`.
-
-    ```env
-    # Example configuration for development
-    NODE_ENV=development
-    PORT=8080
-    LOG_LEVEL=debug
-
-    # Credentials for your development IAS tenant
-    SAP_IAS_URL=https://your-dev-tenant.accounts.ondemand.com
-    SAP_IAS_CLIENT_ID=...
-    SAP_IAS_CLIENT_SECRET=...
-
-    # To simulate the Destination service locally
-    destinations=[{"name":"MyLocalDest","url":"http://localhost:4004/catalog","authentication":"NoAuthentication"}]
-    ```
-
-### Step 2: Starting the Development Server
-
-Run one of the following commands:
-
-```bash
-# Start the server in development mode with hot-reload (recommended)
-npm run dev
-
-# Start the server in standard mode (requires manual build)
-npm run build
-npm run start
+```sh
+git clone https://github.com/Josia-WIAG/SAP_MCP_Server_local.git
+cd SAP_MCP_Server_local
+npm ci
+npm run setup:local
 ```
 
-The server will be available at `http://localhost:8080`.
+Edit the generated, Git-ignored `.env`: set `SAP_URL`, `SAP_CLIENT`, `SAP_USER` and `SAP_PASSWORD`. Then:
 
-### Connecting to BTP Services (Optional)
+```sh
+npm run check:local
+npm run start:local
+```
 
-If you want to connect to real BTP services (like XSUAA or Destination) from your local environment, you can use **service keys**.
-
-1.  **Create a Service Key** in BTP:
-
-    ```bash
-    cf create-service-key sap-mcp-destination local-dev-key
-    ```
-
-2.  **View the Service Key** and copy the credentials into your `.env` file or a `default-env.json` file.
-
-    ```bash
-    cf service-key sap-mcp-destination local-dev-key
-    ```
+Connect a local MCP client using Streamable HTTP at `http://127.0.0.1:3000/mcp`. The configuration check does not contact SAP. A VPN/network connection and suitable SAP permissions are required for actual calls. Do not deploy this local authentication override to Cloud Foundry; the preceding BTP instructions belong to the separate BTP variant.
 
 ---
 

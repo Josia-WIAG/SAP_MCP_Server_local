@@ -1,5 +1,6 @@
 import { MCPAuthManager } from './mcp-auth.js';
 import { Logger } from '../utils/logger.js';
+import { isLocalMcpAccessEnabled, LOCAL_MCP_SCOPES } from '../utils/local-mcp-access.js';
 
 /**
  * Authentication result interface
@@ -25,6 +26,10 @@ export class AuthenticationValidator {
    */
   async validateToken(token?: string): Promise<AuthValidationResult> {
     try {
+      if (isLocalMcpAccessEnabled()) {
+        return { isValid: true, user: 'local', scopes: [...LOCAL_MCP_SCOPES] };
+      }
+
       if (!this.authManager) {
         this.logger?.debug('No auth manager available - allowing access');
         return {

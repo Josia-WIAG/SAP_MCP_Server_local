@@ -11,6 +11,11 @@ import { SecureErrorHandler } from './utils/secure-error-handler.js';
 import { JWTUtils } from './utils/jwt-utils.js';
 import { CloudLoggingService } from './services/cloud-logging-service.js';
 import { HealthService } from './services/health-service.js';
+import { pathToFileURL } from 'node:url';
+import { isLocalMcpAccessEnabled, isLoopbackHttpOrigin, LOCAL_SERVER_HOST } from './utils/local-mcp-access.js';
+import { compareODataServices, findODataPairCandidates } from './utils/odata-service-comparison.js';
+import { ODataPreferenceRule, preferenceStatus } from './utils/odata-preferences.js';
+import { z } from 'zod';
 
 import { MCPServer, createMCPServer } from './mcp-server.js';
 import { Logger } from './utils/logger.js';
@@ -46,6 +51,8 @@ const sapClient = new SAPClient(destinationService, logger);
 const sapDiscoveryService = new SAPDiscoveryService(sapClient, logger, config);
 const serviceConfigService = new ServiceDiscoveryConfigService(config, logger);
 let discoveredServices: ODataService[] = [];
+let discoveryTask: Promise<unknown> | undefined;
+let lastDiscoveryResult: unknown;
 
 // Initialize health service (will be initialized after auth components are ready)
 let healthService: HealthService;
@@ -53,7 +60,7 @@ let healthService: HealthService;
 /**
  * Reload OData service configuration and rediscover services
  */
-async function reloadODataServices(): Promise<{ success: boolean; servicesCount: number; message: string }> {
+async function reloadODataServices(serviceSelectors: string[] = []): Promise<{ success: boolean; servicesCount: number; message: string }> {
     const startTime = Date.now();
     
     try {
@@ -69,7 +76,7 @@ async function reloadODataServices(): Promise<{ success: boolean; servicesCount:
         await config.reloadODataConfig();
         
         // Rediscover services with new configuration
-        const newServices = await sapDiscoveryService.discoverAllServices();
+        const newServices = await sapDiscoveryService.discoverAllServices(serviceSelectors);
         
         // Update the global services list
         discoveredServices = newServices;
@@ -450,7 +457,7 @@ function cleanupExpiredSessions(): void {
 /**
  * Get or create a session for the given session ID
  */
-async function getOrCreateSession(sessionId?: string): Promise<{
+async function getOrCreateSession(sessionId?: string, requestHost?: string): Promise<{
     sessionId: string;
     server: MCPServer;
     transport: StreamableHTTPServerTransport;
@@ -476,7 +483,62 @@ async function getOrCreateSession(sessionId?: string): Promise<{
         const authServerUrl = process.env.VCAP_APPLICATION ? 
             `https://${JSON.parse(process.env.VCAP_APPLICATION).application_uris[0]}/auth` :  // When deployed to CF
             `http://localhost:${process.env.AUTH_PORT || '3001'}/auth`;  // Local development
-        const mcpServer = await createMCPServer(discoveredServices, tokenStore, authServerUrl);
+        const mcpServer = await createMCPServer(discoveredServices, tokenStore, authServerUrl, sapDiscoveryService);
+
+        const discoveryStatus = () => ({
+            ...sapDiscoveryService.getDiagnostics(),
+            scheduled: !!discoveryTask,
+            lastReload: lastDiscoveryResult,
+            automaticDiscoveryOnStart: process.env.ODATA_DISCOVERY_ON_START !== 'false',
+            filter: config.getServiceFilterConfig(),
+            pairCandidates: findODataPairCandidates(discoveredServices),
+            confirmedPreferences: preferenceStatus(discoveredServices,
+                config.get<ODataPreferenceRule[]>('odata.equivalenceRules', [])),
+        });
+        mcpServer.getServer().registerResource('odata-discovery-status', 'sap://discovery',
+            { title: 'OData Discovery Status', mimeType: 'application/json' },
+            async uri => ({ contents: [{ uri: uri.href, text: JSON.stringify(discoveryStatus()) }] }));
+        mcpServer.getServer().registerTool('inspect-odata-discovery', {
+            description: 'Show V2/V4 catalogue status. refresh=true starts background SAP discovery; poll sap://discovery for completion. Optional serviceSelectors restrict metadata loading to exact IDs, technical names or V4 group names within the configured filters.',
+            inputSchema: { refresh: z.boolean().default(false), serviceSelectors: z.array(z.string()).max(200).optional() },
+        }, async ({ refresh, serviceSelectors }) => {
+            if (!isLocalMcpAccessEnabled()) return {
+                content: [{ type: 'text' as const, text: 'Discovery control is only enabled in local MCP mode.' }], isError: true,
+            };
+            if (refresh && !discoveryTask && !sapDiscoveryService.getDiagnostics().running) {
+                lastDiscoveryResult = undefined;
+                discoveryTask = reloadODataServices(serviceSelectors)
+                    .then(result => { lastDiscoveryResult = result; })
+                    .catch(() => { lastDiscoveryResult = { success: false, message: 'Discovery failed; inspect catalogue diagnostics' }; })
+                    .finally(() => { discoveryTask = undefined; });
+            }
+            return { content: [{ type: 'text' as const, text: JSON.stringify(discoveryStatus()) }] };
+        });
+        mcpServer.getServer().registerTool('compare-odata-services', {
+            description: 'Compare one allowed V2 and V4 service, loading metadata on demand. Structural similarity does not prove business equivalence.',
+            inputSchema: { v2ServiceId: z.string(), v4ServiceId: z.string() },
+        }, async ({ v2ServiceId, v4ServiceId }) => {
+            let v2: ODataService, v4: ODataService;
+            try {
+                // Validate both IDs before either can trigger an SAP request.
+                v2 = sapDiscoveryService.getAllowedService(v2ServiceId);
+                v4 = sapDiscoveryService.getAllowedService(v4ServiceId);
+            } catch {
+                return { content: [{ type: 'text' as const, text: 'Both services must be in the filtered catalogue.' }], isError: true };
+            }
+            if (!v2 || !v4 || v2.odataVersion !== 'v2' || v4.odataVersion !== 'v4') return { content: [{ type: 'text' as const,
+                text: 'Select a loaded V2 and V4 service from sap://services after explicit discovery.' }], isError: true };
+            try {
+                await Promise.all([sapDiscoveryService.ensureMetadata(v2ServiceId), sapDiscoveryService.ensureMetadata(v4ServiceId)]);
+            } catch {
+                return { content: [{ type: 'text' as const, text: 'Metadata could not be loaded; inspect discovery diagnostics.' }], isError: true };
+            }
+            return { content: [{ type: 'text' as const, text: JSON.stringify({
+                ...compareODataServices(v2, v4), confirmedPreferences: preferenceStatus(discoveredServices,
+                    config.get<ODataPreferenceRule[]>('odata.equivalenceRules', []))
+                    .filter(rule => rule.v2ServiceId === v2.id && rule.v4ServiceId === v4.id),
+            }) }] };
+        });
 
         // Create HTTP transport
         const transport = new StreamableHTTPServerTransport({
@@ -484,8 +546,8 @@ async function getOrCreateSession(sessionId?: string): Promise<{
             onsessioninitialized: (id) => {
                 logger.debug(`✅ Session initialized: ${id}`);
             },
-            enableDnsRebindingProtection: false,  // Disable for MCP inspector compatibility
-            allowedHosts: ['127.0.0.1', 'localhost', '*']  // Allow all hosts for deployed version
+            enableDnsRebindingProtection: true,
+            allowedHosts: requestHost ? [requestHost] : ['127.0.0.1', 'localhost']
         });
 
         // Connect server to transport
@@ -523,6 +585,18 @@ async function getOrCreateSession(sessionId?: string): Promise<{
 export function createApp(): express.Application {
     const app = express();
 
+    // Loopback binding alone does not prevent a remote website from calling localhost.
+    app.use((req, res, next) => {
+        const host = req.headers.host;
+        const origin = req.headers.origin;
+        if (!host || !isLoopbackHttpOrigin(`http://${host}`) ||
+            (origin !== undefined && !isLoopbackHttpOrigin(origin))) {
+            res.status(403).json({ error: 'Only local hosts and local browser origins are allowed' });
+            return;
+        }
+        next();
+    });
+
     // Security and parsing middleware
     app.use(helmet({
         contentSecurityPolicy: {
@@ -538,9 +612,7 @@ export function createApp(): express.Application {
     }));
 
     app.use(cors({
-        origin: process.env.NODE_ENV === 'production'
-            ? ['https://your-domain.com'] // Configure for production
-            : true, // Allow all origins in development
+        origin: (origin, callback) => callback(null, !origin || isLoopbackHttpOrigin(origin)),
         credentials: true,
         exposedHeaders: ['Mcp-Session-Id'],
         allowedHeaders: ['Content-Type', 'mcp-session-id', 'MCP-Protocol-Version']
@@ -660,7 +732,7 @@ export function createApp(): express.Application {
             environment: process.env.NODE_ENV || 'development',
             features: {
                 mcp: true,
-                authentication: true,
+                authentication: !isLocalMcpAccessEnabled(),
                 healthChecks: true,
                 monitoring: true,
                 aiIntegration: true,
@@ -826,9 +898,9 @@ export function createApp(): express.Application {
             },
             activeSessions: sessions.size,
             authentication: {
-                enabled: true,
+                enabled: !isLocalMcpAccessEnabled(),
                 loginUrl: '/login',
-                required: 'Only for data operations (discovery is public)',
+                required: isLocalMcpAccessEnabled() ? 'No additional login; local access only' : 'Only for data operations (discovery is public)',
                 supportedMethods: ['IAS username/password', 'Session-based', 'Config file', 'Environment variables']
             }
         });
@@ -851,7 +923,7 @@ export function createApp(): express.Application {
                     'Reusing existing MCP session', { sessionId, correlationId });
             } else if (!sessionId && isInitializeRequest(req.body)) {
                 // New initialization request
-                session = await getOrCreateSession();
+                session = await getOrCreateSession(undefined, req.headers.host);
                 cloudLoggingService.logApplicationEvent('info', 'mcp_session_create', 
                     'Creating new MCP session', { 
                         sessionId: session.sessionId, 
@@ -991,11 +1063,11 @@ export function createApp(): express.Application {
     // API documentation endpoint
     app.get('/docs', (req, res) => {
         res.json({
-            title: 'SAP BTP OData to MCP Server',
-            description: 'Enterprise-ready Model Context Protocol server for SAP OData services with AI capabilities',
+            title: 'SAP OData MCP Server (local)',
+            description: 'Local Model Context Protocol server for filtered SAP OData V2/V4 access',
             version: '1.0.1',
-            repository: 'https://github.com/Raistlin82/btp-sap-odata-to-mcp-server-optimized',
-            documentation: 'https://github.com/Raistlin82/btp-sap-odata-to-mcp-server-optimized#readme',
+            repository: 'https://github.com/Josia-WIAG/SAP_MCP_Server_local',
+            documentation: 'https://github.com/Josia-WIAG/SAP_MCP_Server_local#readme',
 
             endpoints: {
                 // Core API
@@ -1093,8 +1165,10 @@ export function createApp(): express.Application {
                     '"Build a form to create new business partners"'
                 ],
                 authentication: {
-                    required: true,
-                    method: 'SAP IAS OAuth2 + XSUAA JWT validation',
+                    required: !isLocalMcpAccessEnabled(),
+                    method: isLocalMcpAccessEnabled()
+                        ? 'Configured SAP credentials; no additional MCP login on loopback'
+                        : 'SAP IAS OAuth2 + XSUAA JWT validation',
                     roles: ['MCPViewer', 'MCPEditor', 'MCPAdmin'],
                     endpoint: '/auth/login'
                 },
@@ -1106,10 +1180,8 @@ export function createApp(): express.Application {
             },
 
             support: {
-                issues: 'https://github.com/Raistlin82/btp-sap-odata-to-mcp-server-optimized/issues',
-                documentation: 'https://github.com/Raistlin82/btp-sap-odata-to-mcp-server-optimized/tree/main/docs',
-                npmPackage: 'https://www.npmjs.com/package/btp-sap-odata-to-mcp-server',
-                mcpRegistry: 'https://registry.modelcontextprotocol.io'
+                issues: 'https://github.com/Josia-WIAG/SAP_MCP_Server_local/issues',
+                documentation: 'https://github.com/Josia-WIAG/SAP_MCP_Server_local/tree/main/docs'
             }
         });
     });
@@ -1237,6 +1309,9 @@ export function createApp(): express.Application {
 
     // Update service configuration endpoint
     app.post('/config/services/update', async (req, res) => {
+        if (isLocalMcpAccessEnabled()) {
+            return res.status(403).json({ error: 'Local discovery filters can only be changed in the server configuration.' });
+        }
         try {
             const newConfig = req.body;
             serviceConfigService.updateConfiguration(newConfig);
@@ -1296,7 +1371,7 @@ export async function startServer(port: number = 3000): Promise<void> {
 
     return new Promise((resolve, reject) => {
         try {
-            const server = app.listen(port, async () => {
+            const server = app.listen(port, LOCAL_SERVER_HOST, async () => {
                 // Register server shutdown with shutdown manager
                 shutdownManager.registerCleanupCallback(async () => {
                     logger.info('Shutting down HTTP server...');
@@ -1352,6 +1427,13 @@ export async function startServer(port: number = 3000): Promise<void> {
                     logger.warn('⚠️  Destination service initialization failed, continuing with fallback:', error);
                 }
 
+                if (process.env.ODATA_DISCOVERY_ON_START === 'false') {
+                    logger.info('Automatic OData discovery is disabled. No SAP catalogue or metadata requests on startup.');
+                    logger.info('Use inspect-odata-discovery with refresh=true only when SAP calls are authorized.');
+                    resolve();
+                    return;
+                }
+
                 // Discover SAP OData services
                 logger.info('🔍 Discovering SAP OData services...');
                 
@@ -1359,11 +1441,14 @@ export async function startServer(port: number = 3000): Promise<void> {
                 cloudLoggingService.logSAPIntegrationEvent('info', 'service_discovery', 
                     'Starting initial OData service discovery');
                 
-                discoveredServices = await sapDiscoveryService.discoverAllServices();
+                const initialDiscovery = await reloadODataServices();
+                lastDiscoveryResult = initialDiscovery;
                 
                 const discoveryDuration = Date.now() - discoveryStartTime;
                 logger.info(`✅ Discovered ${discoveredServices.length} OData services`);
-                logger.info(`🔧 Authentication: Discovery is public, data operations require authentication`);
+                logger.info(isLocalMcpAccessEnabled()
+                    ? 'Local MCP mode: all tools available without an additional login; SAP permissions apply'
+                    : 'Authentication: Discovery is public, data operations require authentication');
                 
                 // Log successful discovery
                 cloudLoggingService.logSAPIntegrationEvent('info', 'service_discovery', 
@@ -1418,8 +1503,12 @@ export async function startServer(port: number = 3000): Promise<void> {
 }
 
 // Start server if this file is run directly
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (
+    process.argv[1] &&
+    import.meta.url === pathToFileURL(process.argv[1]).href
+) {
     const port = parseInt(process.env.PORT || '3000');
+
     startServer(port).catch((error) => {
         const logger = new Logger('ServerMain');
         logger.error('Failed to start server', { error: error.message });

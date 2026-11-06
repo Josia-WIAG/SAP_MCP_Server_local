@@ -10,6 +10,11 @@ import {
 } from '../types/destination-types.js';
 
 export class SAPClient {
+  private serviceAccessGuard?: (url: string) => void;
+
+  setServiceAccessGuard(guard: (url: string) => void): void {
+    this.serviceAccessGuard = guard;
+  }
   private designTimeDestination: HttpDestination | null = null;
   private runtimeDestination: HttpDestination | null = null;
   private config: Config;
@@ -69,6 +74,7 @@ export class SAPClient {
     operation?: OperationType;
     jwt?: string; // JWT token for Principal Propagation
   }) {
+    this.serviceAccessGuard?.(options.url);
     // Determine operation context
     const context = options.context || {
       type: this.getDestinationTypeForMethod(options.method),
@@ -80,6 +86,7 @@ export class SAPClient {
       const destination = await this.getDestinationWithJWT(context, options.jwt);
 
       const requestOptions = {
+        maxRedirects: 0,
         method: options.method,
         url: options.url,
         data: options.data,
@@ -96,6 +103,7 @@ export class SAPClient {
         throw new Error('Destination URL is not configured');
       }
 
+      this.serviceAccessGuard?.(options.url);
       const response = await executeHttpRequest(destination as HttpDestination, requestOptions);
 
       this.logger.debug(`Request completed successfully`);
@@ -227,6 +235,9 @@ export class SAPClient {
     return this.executeRequest({
       url: `${servicePath}$metadata`,
       method: 'GET',
+      headers: {
+        Accept: 'application/xml',
+      },
       context: {
         type: 'design-time',
         operation: 'metadata',

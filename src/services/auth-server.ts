@@ -1734,7 +1734,7 @@ export class AuthServer {
   async start(port: number = 3000): Promise<void> {
     return new Promise((resolve, reject) => {
       try {
-        this.server = this.app.listen(port, '0.0.0.0', () => {
+        this.server = this.app.listen(port, '127.0.0.1', () => {
           this.logger.info(`🔐 Auth server started on port ${port}`);
           this.logger.info(`📱 Login page: http://localhost:${port}/login`);
           resolve();

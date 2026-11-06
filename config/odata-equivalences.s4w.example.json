@@ -1,0 +1,21 @@
+{
+  "pairs": [
+    {
+      "v2ServiceId": "ZC_BUSINESSPARTNERGOVTP_V2_0001",
+      "v4ServiceId": "v4:C_BUSINESSPARTNERGOVTP_V4:LOCAL:SRVD:C_BUSINESSPARTNERGOVTP_SRV:0001",
+      "confirmed": true,
+      "scope": "read",
+      "evidence": "S4W client 100, verified 2026-11-04: same active service definition C_BUSINESSPARTNERGOVTP_SRV version 0001 and matching selected row through MCP. Only the specified read scope is confirmed, not whole-service equivalence or use on other systems.",
+      "readScopes": [
+        {
+          "v2EntitySet": "BusinessPartner",
+          "v4EntitySet": "BusinessPartner",
+          "fields": ["BusinessPartnerUUID", "MasterDataChangeProcess", "MDChgProcessSrceSystem", "MDChgProcessSrceObject", "IsActiveEntity", "BusinessPartner", "BusinessPartnerCategory", "BusinessPartnerGrouping"],
+          "filter": "IsActiveEntity eq true",
+          "orderBy": "BusinessPartnerUUID,MasterDataChangeProcess,MDChgProcessSrceSystem,MDChgProcessSrceObject",
+          "maxTop": 1
+        }
+      ]
+    }
+  ]
+}

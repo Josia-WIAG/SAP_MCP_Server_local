@@ -311,6 +311,7 @@ export class DestinationService {
           url: envDest.url,
           username: envDest.username,
           password: envDest.password,
+          sapClient: envDest.sapClient,
           authentication: 'BasicAuthentication',
         } as HttpDestination;
       }
@@ -409,6 +410,7 @@ export class DestinationService {
             url: envDest.url,
             username: envDest.username,
             password: envDest.password,
+            sapClient: envDest.sapClient,
             authentication: 'BasicAuthentication',
           } as HttpDestination;
         }

@@ -1,5 +1,7 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { SAPClient } from '../services/sap-client.js';
+import { SAPDiscoveryService } from '../services/sap-discovery.js';
+import { Config } from '../utils/config.js';
 import { Logger } from '../utils/logger.js';
 import { ODataService, EntityType } from '../types/sap-types.js';
 import { MCPAuthManager } from '../middleware/mcp-auth.js';
@@ -20,6 +22,10 @@ import {
 } from './ai-enhanced-tools.js';
 import { realtimeAnalyticsTools } from './realtime-tools.js';
 import { IntelligentToolRouter } from '../middleware/intelligent-tool-router.js';
+import { isLocalMcpAccessEnabled } from '../utils/local-mcp-access.js';
+import { buildODataReadPath, buildODataKeyPredicate } from '../utils/odata-read-path.js';
+import { odataEntityUrl } from '../utils/odata-service-comparison.js';
+import { loadODataPreferences, preferenceStatus, resolveReadPreference, executePreferredRead } from '../utils/odata-preferences.js';
 
 /**
  * Hierarchical Tool Registry - Solves the "tool explosion" problem
@@ -66,6 +72,8 @@ interface ProcessClassification {
 }
 
 export class HierarchicalSAPToolRegistry {
+  private discoveryService: SAPDiscoveryService;
+  private equivalenceRules = loadODataPreferences();
   private serviceCategories = new Map<string, string[]>();
   private authManager?: MCPAuthManager;
   private errorHandler: SecureErrorHandler;
@@ -78,8 +86,12 @@ export class HierarchicalSAPToolRegistry {
     private logger: Logger,
     private discoveredServices: ODataService[],
     tokenStore?: TokenStore,
-    authServerUrl?: string
+    authServerUrl?: string,
+    discoveryService?: SAPDiscoveryService
   ) {
+    this.discoveryService = discoveryService || new SAPDiscoveryService(sapClient, logger, new Config());
+    if (!discoveryService) this.discoveryService.setAvailableServices(discoveredServices);
+    this.sapClient.setServiceAccessGuard(url => this.discoveryService.assertRequestAllowed(url));
     // Load SAP Signavio process classification
     this.loadProcessClassification();
     this.categorizeServices();
@@ -106,12 +118,14 @@ export class HierarchicalSAPToolRegistry {
    * This is called when admin configuration filters are updated
    */
   public async updateDiscoveredServices(newDiscoveredServices: ODataService[]): Promise<void> {
+    this.equivalenceRules = loadODataPreferences();
     this.logger.info(
       `🔄 Updating discovered services from ${this.discoveredServices.length} to ${newDiscoveredServices.length} services`
     );
 
     // Update the services list
     this.discoveredServices = newDiscoveredServices;
+    this.discoveryService.setAvailableServices(newDiscoveredServices);
 
     // Recategorize services
     this.categorizeServices();
@@ -203,7 +217,8 @@ export class HierarchicalSAPToolRegistry {
       {
         title: 'Execute Entity Operation',
         description:
-          '⚠️ Direct CRUD operations on SAP entities with precise OData queries. Use ONLY when you have exact OData query syntax (not natural language). For natural language queries, use natural-query-builder FIRST. Requires authentication.',
+          'Direct CRUD operations on SAP entities with precise OData queries. For natural language queries, use natural-query-builder first. ' +
+          (isLocalMcpAccessEnabled() ? 'No additional login in local mode; SAP permissions apply.' : 'Requires authentication.'),
         inputSchema: {
           serviceId: z.string().describe('The SAP service ID'),
           entityName: z.string().describe('The entity name within the service'),
@@ -213,7 +228,7 @@ export class HierarchicalSAPToolRegistry {
           parameters: z
             .record(z.any())
             .optional()
-            .describe('Operation parameters (keys, filters, data, etc.)'),
+            .describe('Entity keys or write data; for reads on CDS queries, pass the required CDS parameters here (e.g. P_ExchangeRateType and P_DisplayCurrency).'),
           queryOptions: z
             .object({
               $filter: z.string().optional(),
@@ -292,6 +307,19 @@ export class HierarchicalSAPToolRegistry {
       async (args: Record<string, unknown>) => {
         try {
           const sessionId = args.session_id as string | undefined;
+          if (isLocalMcpAccessEnabled()) {
+            return {
+              content: [{
+                type: 'text' as const,
+                text: JSON.stringify({
+                  status: 'local_no_auth',
+                  authRequired: false,
+                  message: 'All MCP tools are available locally without an additional login. SAP authentication and permissions still apply.',
+                  operations: ['read', 'read-single', 'create', 'update', 'delete', 'analysis'],
+                }),
+              }],
+            };
+          }
           const validateSession = args.validateSession !== false;
           const requestPreAuth = args.requestPreAuth === true;
           const context = (args.context as any) || {};
@@ -642,7 +670,7 @@ export class HierarchicalSAPToolRegistry {
           );
 
           // CRITICAL: If this is a UI request, check authentication immediately
-          if (routingResult.requiresAuth || routingResult.uiIntent) {
+          if (!isLocalMcpAccessEnabled() && (routingResult.requiresAuth || routingResult.uiIntent)) {
             this.logger.info(`🔐 UI Tool request detected - checking authentication immediately`);
 
             // Check if auth manager is available
@@ -1263,7 +1291,8 @@ export class HierarchicalSAPToolRegistry {
         title: service.title,
         description: service.description,
         categories: this.serviceCategories.get(service.id) || [],
-        entityCount: service.metadata?.entityTypes?.length || 0,
+        metadataLoaded: !!service.metadata,
+        entityCount: service.metadata?.entityTypes?.length ?? null,
         odataVersion: service.odataVersion,
       }));
 
@@ -1275,7 +1304,7 @@ export class HierarchicalSAPToolRegistry {
         services.forEach((service, idx) => {
           responseText += `${idx + 1}. **${service.title}** (${service.id})\n`;
           responseText += `   📝 ${service.description}\n`;
-          responseText += `   📊 ${service.entityCount} entities | ${service.categories.join(', ')}\n\n`;
+          responseText += `   📊 ${service.metadataLoaded ? `${service.entityCount} entities` : 'Metadata loaded on demand'} | ${service.categories.join(', ')}\n\n`;
         });
       } else {
         responseText += `❌ No services found matching your criteria.\n\n`;
@@ -1562,7 +1591,7 @@ export class HierarchicalSAPToolRegistry {
       const serviceId = args.serviceId as string;
       const showCapabilities = args.showCapabilities !== false;
 
-      const service = this.discoveredServices.find(s => s.id === serviceId);
+      const service = await this.discoveryService.ensureMetadata(serviceId);
       if (!service) {
         return {
           content: [
@@ -1592,6 +1621,8 @@ export class HierarchicalSAPToolRegistry {
           entitySet: entity.entitySet,
           propertyCount: entity.properties.length,
           keyProperties: entity.keys,
+          isParameterEntity: entity.isParameterEntity,
+          navigationProperties: entity.navigationProperties,
         };
 
         if (showCapabilities) {
@@ -1655,7 +1686,7 @@ export class HierarchicalSAPToolRegistry {
       const entityName = args.entityName as string;
 
       // Schema access is public - no authentication required for discovery
-      const service = this.discoveredServices.find(s => s.id === serviceId);
+      const service = await this.discoveryService.ensureMetadata(serviceId);
       if (!service) {
         return {
           content: [
@@ -1696,6 +1727,8 @@ export class HierarchicalSAPToolRegistry {
           deletable: entityType.deletable,
         },
         keyProperties: entityType.keys,
+        isParameterEntity: entityType.isParameterEntity,
+        navigationProperties: entityType.navigationProperties,
         properties: entityType.properties.map(prop => ({
           name: prop.name,
           type: prop.type,
@@ -1786,7 +1819,19 @@ export class HierarchicalSAPToolRegistry {
       }
 
       // Validate service
-      const service = this.discoveredServices.find(s => s.id === serviceId);
+      let service = this.discoveryService.getAllowedService(serviceId);
+      const rule = this.equivalenceRules.find(r => [r.v2ServiceId, r.v4ServiceId].includes(serviceId));
+      if (operation === 'read' && rule) {
+        // An equivalence rule never admits an excluded or over-limit counterpart.
+        const pair = [rule.v2ServiceId, rule.v4ServiceId].filter(id => {
+          try { this.discoveryService.getAllowedService(id); return true; } catch { return false; }
+        });
+        await Promise.allSettled(pair.map(id => this.discoveryService.ensureMetadata(id)));
+        if (!service.metadata && rule.scope === 'service' && serviceId === rule.v4ServiceId) {
+          service = this.discoveryService.getAllowedService(rule.v2ServiceId);
+        }
+      }
+      service = await this.discoveryService.ensureMetadata(service.id);
       if (!service) {
         return {
           content: [
@@ -1816,6 +1861,8 @@ export class HierarchicalSAPToolRegistry {
       // Execute the operation
       let response;
       let operationDescription = '';
+      let readRouting: { requestedServiceId: string; preferredServiceId?: string;
+        usedServiceId: string; fallbackUsed: boolean } | undefined;
 
       // Create destination context for the operation
       const destinationContext: DestinationContext = {
@@ -1826,22 +1873,44 @@ export class HierarchicalSAPToolRegistry {
       };
 
       switch (operation) {
-        case 'read':
+        case 'read': {
           operationDescription = `Reading ${entityName} entities`;
           if (queryOptions.$top) operationDescription += ` (top ${queryOptions.$top})`;
           if (queryOptions.$filter) operationDescription += ` with filter: ${queryOptions.$filter}`;
 
           // Use new context-aware approach for read operations
-          const readUrl = this.buildReadUrl(service.url, entityType.entitySet!, queryOptions);
-          response = await this.sapClient.executeCRUDOperation('read', readUrl, undefined, userJWT);
+          const read = (targetService: ODataService, targetEntity: EntityType) => {
+            const readPath = buildODataReadPath(targetService, targetEntity, parameters);
+            return this.sapClient.executeCRUDOperation('read', this.buildReadUrl(readPath, queryOptions), undefined, userJWT);
+          };
+          const preference = resolveReadPreference(this.discoveredServices, this.equivalenceRules,
+            service, entityType, queryOptions, parameters);
+          readRouting = { requestedServiceId: serviceId, usedServiceId: service.id, fallbackUsed: false };
+          if (preference) {
+            readRouting.preferredServiceId = preference.preferred.service.id;
+            readRouting.usedServiceId = preference.preferred.service.id;
+            response = await executePreferredRead(
+              () => read(preference.preferred.service, preference.preferred.entity),
+              () => read(preference.fallback.service, preference.fallback.entity),
+              () => {
+                readRouting!.fallbackUsed = true;
+                readRouting!.usedServiceId = preference.fallback.service.id;
+                this.logger.warn('Preferred V4 read failed; retrying the confirmed V2 read scope', {
+                  preferredServiceId: preference.preferred.service.id, fallbackServiceId: preference.fallback.service.id,
+                });
+              });
+          } else {
+            response = await read(service, entityType);
+          }
           break;
 
+        }
         case 'read-single':
-          const keyValue = this.buildKeyValue(entityType, parameters);
+          const keyValue = buildODataKeyPredicate(entityType, parameters, service.odataVersion);
           operationDescription = `Reading single ${entityName} with key: ${keyValue}`;
 
           // Use new context-aware approach
-          const singleReadUrl = `${service.url}${entityType.entitySet!}(${keyValue})`;
+          const singleReadUrl = odataEntityUrl(service.url, `${entityType.entitySet!}(${keyValue})`);
           response = await this.sapClient.executeCRUDOperation(
             'read',
             singleReadUrl,
@@ -1921,6 +1990,7 @@ export class HierarchicalSAPToolRegistry {
       }
 
       return {
+        structuredContent: readRouting ? { readRouting } : undefined,
         content: [
           {
             type: 'text' as const,
@@ -1974,11 +2044,10 @@ export class HierarchicalSAPToolRegistry {
    * Build URL for read operations with query parameters
    */
   private buildReadUrl(
-    serviceUrl: string,
-    entitySet: string,
+    readPath: string,
     queryOptions: Record<string, any>
   ): string {
-    let url = `${serviceUrl}${entitySet}`;
+    let url = readPath;
 
     if (queryOptions) {
       const params = new URLSearchParams();
@@ -1989,7 +2058,7 @@ export class HierarchicalSAPToolRegistry {
       });
 
       if (params.toString()) {
-        url += `?${params.toString()}`;
+        url += `${url.includes('?') ? '&' : '?'}${params.toString()}`;
       }
     }
 
@@ -2014,7 +2083,7 @@ export class HierarchicalSAPToolRegistry {
       },
       async (uri, variables) => {
         const serviceId = typeof variables.serviceId === 'string' ? variables.serviceId : '';
-        const service = this.discoveredServices.find(s => s.id === serviceId);
+        const service = await this.discoveryService.ensureMetadata(serviceId);
         if (!service) {
           throw new Error(`Service not found: ${serviceId}`);
         }
@@ -2026,6 +2095,11 @@ export class HierarchicalSAPToolRegistry {
                 {
                   service: {
                     id: service.id,
+                    odataVersion: service.odataVersion,
+                    technicalName: service.technicalName,
+                    serviceGroup: service.serviceGroup,
+                    systemAlias: service.systemAlias,
+                    repositoryId: service.repositoryId,
                     title: service.title,
                     description: service.description,
                     url: service.url,
@@ -2037,6 +2111,8 @@ export class HierarchicalSAPToolRegistry {
                       entitySet: entity.entitySet,
                       properties: entity.properties,
                       keys: entity.keys,
+                      isParameterEntity: entity.isParameterEntity,
+                      navigationProperties: entity.navigationProperties,
                       operations: {
                         creatable: entity.creatable,
                         updatable: entity.updatable,
@@ -2072,9 +2148,17 @@ export class HierarchicalSAPToolRegistry {
                 categories: Array.from(new Set(Array.from(this.serviceCategories.values()).flat())),
                 services: this.discoveredServices.map(service => ({
                   id: service.id,
+                  odataVersion: service.odataVersion,
+                  technicalName: service.technicalName,
+                  url: service.url,
+                  serviceGroup: service.serviceGroup,
+                  fallbackServiceId: service.fallbackService?.id,
+                  readPreferences: preferenceStatus(this.discoveredServices, this.equivalenceRules)
+                    .filter(rule => [rule.v2ServiceId, rule.v4ServiceId].includes(service.id)),
                   title: service.title,
                   description: service.description,
-                  entityCount: service.metadata?.entityTypes?.length || 0,
+                  metadataLoaded: !!service.metadata,
+                  entityCount: service.metadata?.entityTypes?.length ?? null,
                   categories: this.serviceCategories.get(service.id) || [],
                 })),
               },

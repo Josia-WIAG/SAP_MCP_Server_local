@@ -4,6 +4,7 @@ import path from 'path';
 import { Logger } from '../utils/logger.js';
 import { TokenStore } from '../services/token-store.js';
 import { createAutoAssociation, getCurrentUserSessionId } from '../index.js';
+import { isLocalMcpAccessEnabled, LOCAL_MCP_SCOPES } from '../utils/local-mcp-access.js';
 
 export interface MCPAuthContext {
   sessionId?: string;
@@ -81,6 +82,20 @@ export class MCPAuthManager {
     args: any,
     clientInfo?: any
   ): Promise<MCPAuthResult> {
+    // No extra client identity or JWT is needed for the local SAP credentials.
+    if (isLocalMcpAccessEnabled()) {
+      return {
+        authenticated: true,
+        context: {
+          isAuthenticated: false,
+          user: 'local',
+          scopes: [...LOCAL_MCP_SCOPES],
+          clientInfo,
+          source: 'local_no_auth',
+        },
+      };
+    }
+
     // Check if this tool requires authentication
     if (!this.requiresAuth(toolName)) {
       return {

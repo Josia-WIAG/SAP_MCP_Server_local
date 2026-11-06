@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import 'dotenv/config';
 import { DestinationService } from './services/destination-service.js';
 import { SAPClient } from './services/sap-client.js';
+import { SAPDiscoveryService } from './services/sap-discovery.js';
 import { Logger } from './utils/logger.js';
 import { Config } from './utils/config.js';
 import { ErrorHandler } from './utils/error-handler.js';
@@ -37,7 +38,8 @@ export class MCPServer {
     constructor(
         discoveredServices: ODataService[],
         tokenStore?: TokenStore,
-        authServerUrl?: string
+        authServerUrl?: string,
+        discoveryService?: SAPDiscoveryService
     ) {
         this.logger = new Logger('mcp-server');
         const config = new Config();
@@ -51,8 +53,8 @@ export class MCPServer {
 
         // Create core MCP server instance
         this.mcpServer = new McpServer({
-            name: "btp-sap-odata-to-mcp-server",
-            version: "2.0.0"
+            name: "sap-mcp-server-local",
+            version: "1.0.1"
         });
 
         // Configure global error handling
@@ -68,7 +70,8 @@ export class MCPServer {
             this.logger,
             this.discoveredServices,
             tokenStore,
-            authServerUrl
+            authServerUrl,
+            discoveryService
         );
     }
 
@@ -112,9 +115,10 @@ export class MCPServer {
 export async function createMCPServer(
     discoveredServices: ODataService[], 
     tokenStore?: TokenStore, 
-    authServerUrl?: string
+    authServerUrl?: string,
+    discoveryService?: SAPDiscoveryService
 ): Promise<MCPServer> {
-    const server = new MCPServer(discoveredServices, tokenStore, authServerUrl);
+    const server = new MCPServer(discoveredServices, tokenStore, authServerUrl, discoveryService);
     await server.initialize();
     return server;
 }
