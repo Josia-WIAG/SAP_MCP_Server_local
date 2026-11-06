@@ -121,12 +121,12 @@ export class JWTValidator {
 
       if (!issuer) return 'UNKNOWN';
 
-      // IAS tokens typically have issuer like: https://afhdupfoc.accounts.ondemand.com
+      // IAS tokens typically have issuer like: https://<tenant>.accounts.ondemand.com
       if (issuer.includes('accounts.ondemand.com') || issuer.includes('accounts.cloud.sap')) {
         return 'IAS';
       }
 
-      // XSUAA tokens typically have issuer like: https://burrata-noprod-8cs9fy8w.authentication.eu30.hana.ondemand.com
+      // XSUAA tokens typically have issuer like: https://<tenant>.authentication.<region>.hana.ondemand.com
       if (issuer.includes('authentication.') && issuer.includes('hana.ondemand.com')) {
         return 'XSUAA';
       }

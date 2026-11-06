@@ -1,15 +1,11 @@
 {
     "mcpServers": {
-        "btp-odata-mcp": {
+        "sap-local": {
             "type": "streamable-http",
-            "url": "https://wind-tre-s-p-a--burrata-noprod-8cs9fy8w-mcp-noprod-spac37b2ce9c.cfapps.eu30.hana.ondemand.com/mcp",
-            "displayName": "BTP OData MCP (remote)",
-            "description": "Production/test endpoint for SAP OData -> MCP"
+            "url": "http://127.0.0.1:3000/mcp",
+            "displayName": "SAP OData MCP (local)",
+            "description": "Local SAP OData V2/V4 MCP server"
         }
     },
-    "defaultServer": "btp-odata-mcp",
-    "options": {
-        "allowProxying": true,
-        "sseEndpoint": "/sse"
-    }
+    "defaultServer": "sap-local"
 }
