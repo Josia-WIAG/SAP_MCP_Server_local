@@ -3,82 +3,90 @@
  * Generates interactive data grids with sorting, filtering, pagination and export
  */
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { SAPClient } from "../../services/sap-client.js";
-import { Logger } from "../../utils/logger.js";
-import { UIComponentLibrary } from "../../ui/components/ui-component-library.js";
-import { IntelligentToolRouter } from "../../middleware/intelligent-tool-router.js";
-import { SecureErrorHandler } from "../../utils/secure-error-handler.js";
-import {
-    GridConfig,
-    ColumnConfig,
-    GridFeatures,
-    UIRenderResult
-} from "../../ui/types/ui-types.js";
-import { z } from "zod";
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { SAPClient } from '../../services/sap-client.js';
+import { Logger } from '../../utils/logger.js';
+import { UIComponentLibrary } from '../../ui/components/ui-component-library.js';
+import { IntelligentToolRouter } from '../../middleware/intelligent-tool-router.js';
+import { SecureErrorHandler } from '../../utils/secure-error-handler.js';
+import { GridConfig, ColumnConfig, UIRenderResult } from '../../ui/types/ui-types.js';
+import { z } from 'zod';
 
 const UIDataGridSchema = {
-    entitySet: z.string().describe("SAP entity set name (e.g., 'Customers', 'Products', 'Orders')"),
-    serviceId: z.string().optional().describe("SAP service ID containing the entity set"),
-    columns: z.array(z.object({
-        key: z.string().describe("Field name from entity"),
-        label: z.string().describe("Column header display name"),
-        type: z.enum(['text', 'number', 'date', 'boolean', 'custom']).optional().describe("Column data type"),
+  entitySet: z.string().describe("SAP entity set name (e.g., 'Customers', 'Products', 'Orders')"),
+  serviceId: z.string().optional().describe('SAP service ID containing the entity set'),
+  columns: z
+    .array(
+      z.object({
+        key: z.string().describe('Field name from entity'),
+        label: z.string().describe('Column header display name'),
+        type: z
+          .enum(['text', 'number', 'date', 'boolean', 'custom'])
+          .optional()
+          .describe('Column data type'),
         width: z.string().optional().describe("Column width (e.g., '150px', '20%')"),
-        sortable: z.boolean().optional().describe("Enable sorting for this column"),
-        filterable: z.boolean().optional().describe("Enable filtering for this column"),
-        formatter: z.string().optional().describe("Custom formatter function name"),
-        template: z.string().optional().describe("Custom cell template")
-    })).optional().describe("Custom column configurations"),
-    features: z.object({
-        sorting: z.boolean().optional().describe("Enable sorting functionality"),
-        filtering: z.boolean().optional().describe("Enable filtering functionality"),
-        grouping: z.boolean().optional().describe("Enable grouping functionality"),
-        export: z.boolean().optional().describe("Enable export functionality"),
-        columnResize: z.boolean().optional().describe("Enable column resizing"),
-        virtualScrolling: z.boolean().optional().describe("Enable virtual scrolling for large datasets")
-    }).optional().describe("Grid feature toggles"),
-    pageSize: z.number().min(1).max(1000).optional().describe("Number of rows per page"),
-    selectionMode: z.enum(['none', 'single', 'multiple']).optional().describe("Row selection mode"),
-    initialData: z.array(z.record(z.any())).optional().describe("Initial data to display"),
-    dataQuery: z.object({
-        filter: z.string().optional().describe("OData $filter query"),
-        orderby: z.string().optional().describe("OData $orderby query"),
-        select: z.string().optional().describe("OData $select query"),
-        top: z.number().optional().describe("OData $top query"),
-        skip: z.number().optional().describe("OData $skip query")
-    }).optional().describe("Initial data query parameters"),
-    theme: z.enum(['sap_horizon', 'sap_fiori_3']).optional().describe("SAP UI theme"),
-    responsive: z.boolean().optional().describe("Enable responsive design")
+        sortable: z.boolean().optional().describe('Enable sorting for this column'),
+        filterable: z.boolean().optional().describe('Enable filtering for this column'),
+        formatter: z.string().optional().describe('Custom formatter function name'),
+        template: z.string().optional().describe('Custom cell template'),
+      })
+    )
+    .optional()
+    .describe('Custom column configurations'),
+  features: z
+    .object({
+      sorting: z.boolean().optional().describe('Enable sorting functionality'),
+      filtering: z.boolean().optional().describe('Enable filtering functionality'),
+      grouping: z.boolean().optional().describe('Enable grouping functionality'),
+      export: z.boolean().optional().describe('Enable export functionality'),
+      columnResize: z.boolean().optional().describe('Enable column resizing'),
+      virtualScrolling: z
+        .boolean()
+        .optional()
+        .describe('Enable virtual scrolling for large datasets'),
+    })
+    .optional()
+    .describe('Grid feature toggles'),
+  pageSize: z.number().min(1).max(1000).optional().describe('Number of rows per page'),
+  selectionMode: z.enum(['none', 'single', 'multiple']).optional().describe('Row selection mode'),
+  initialData: z.array(z.record(z.any())).optional().describe('Initial data to display'),
+  dataQuery: z
+    .object({
+      filter: z.string().optional().describe('OData $filter query'),
+      orderby: z.string().optional().describe('OData $orderby query'),
+      select: z.string().optional().describe('OData $select query'),
+      top: z.number().optional().describe('OData $top query'),
+      skip: z.number().optional().describe('OData $skip query'),
+    })
+    .optional()
+    .describe('Initial data query parameters'),
+  theme: z.enum(['sap_horizon', 'sap_fiori_3']).optional().describe('SAP UI theme'),
+  responsive: z.boolean().optional().describe('Enable responsive design'),
 };
 
 export class UIDataGridTool {
-    private mcpServer: McpServer;
-    private sapClient: SAPClient;
-    private logger: Logger;
-    private componentLibrary: UIComponentLibrary;
-    private intelligentRouter: IntelligentToolRouter;
-    private errorHandler: SecureErrorHandler;
+  private mcpServer: McpServer;
+  private sapClient: SAPClient;
+  private logger: Logger;
+  private componentLibrary: UIComponentLibrary;
+  private intelligentRouter: IntelligentToolRouter;
+  private errorHandler: SecureErrorHandler;
 
-    constructor(
-        mcpServer: McpServer,
-        sapClient: SAPClient,
-        logger: Logger
-    ) {
-        this.mcpServer = mcpServer;
-        this.sapClient = sapClient;
-        this.logger = logger;
-        this.componentLibrary = new UIComponentLibrary();
-        this.intelligentRouter = new IntelligentToolRouter();
-        this.errorHandler = new SecureErrorHandler(logger);
-    }
+  constructor(mcpServer: McpServer, sapClient: SAPClient, logger: Logger) {
+    this.mcpServer = mcpServer;
+    this.sapClient = sapClient;
+    this.logger = logger;
+    this.componentLibrary = new UIComponentLibrary();
+    this.intelligentRouter = new IntelligentToolRouter();
+    this.errorHandler = new SecureErrorHandler(logger);
+  }
 
-    public async register(): Promise<void> {
-        this.mcpServer.registerTool(
-            "ui-data-grid",
-            {
-                title: "UI Data Grid Generator",
-                description: `Generate interactive data grids for SAP entities with advanced features.
+  public async register(): Promise<void> {
+    this.mcpServer.registerTool(
+      'ui-data-grid',
+      {
+        title: 'UI Data Grid Generator',
+        description: `Generate interactive data grids for SAP entities with advanced features.
 
 Features:
 - Dynamic columns from SAP entity metadata
@@ -97,414 +105,437 @@ Examples:
 - Basic customer grid: {"entitySet": "Customers"}
 - Products with custom columns: {"entitySet": "Products", "columns": [...]}
 - Orders with filtering: {"entitySet": "Orders", "features": {"filtering": true, "export": true}}`,
-                inputSchema: UIDataGridSchema
-            },
-            async (args: Record<string, unknown>) => {
-                return await this.handleDataGridGeneration(args);
-            }
-        );
+        inputSchema: UIDataGridSchema,
+      },
+      async (args: Record<string, unknown>) => {
+        return await this.handleDataGridGeneration(args);
+      }
+    );
 
-        this.logger.info("✅ UI Data Grid tool registered successfully");
-    }
+    this.logger.info('✅ UI Data Grid tool registered successfully');
+  }
 
-    private async handleDataGridGeneration(args: unknown): Promise<any> {
-        try {
-            // Validate input parameters
-            const params = z.object(UIDataGridSchema).parse(args);
+  private async handleDataGridGeneration(args: unknown): Promise<any> {
+    try {
+      // Validate input parameters
+      const params = z.object(UIDataGridSchema).parse(args);
 
-            this.logger.info(`📊 Generating UI data grid for entity set: ${params.entitySet}`);
+      this.logger.info(`📊 Generating UI data grid for entity set: ${params.entitySet}`);
 
-            // Check authentication and authorization
-            const authCheck = await this.checkUIAccess('ui.grids');
-            if (!authCheck.hasAccess) {
-                return {
-                    content: [{
-                        type: "text",
-                        text: `❌ Authorization denied: ${authCheck.reason || 'Access denied for UI grid generation'}\n\nRequired scope: ui.grids`
-                    }]
-                };
-            }
-
-            // Step 1: Get entity metadata
-            const entityMetadata = await this.getEntityMetadata(params.entitySet, params.serviceId);
-
-            // Step 2: Generate columns from metadata or use custom
-            const gridColumns = params.columns ? params.columns.map(col => ({
-                ...col,
-                formatter: undefined // Convert string formatters to undefined for now
-            })) : await this.generateColumnsFromMetadata(entityMetadata);
-
-            // Step 3: Fetch initial data if query provided
-            const initialData = params.initialData || await this.fetchInitialData(params.entitySet, params.dataQuery);
-
-            // Step 4: Create grid configuration
-            const gridConfig: GridConfig = {
-                entitySet: params.entitySet,
-                columns: gridColumns,
-                features: {
-                    sorting: true,
-                    filtering: true,
-                    export: true,
-                    columnResize: true,
-                    virtualScrolling: Boolean(params.pageSize && params.pageSize > 100),
-                    ...params.features
-                },
-                pageSize: params.pageSize || 20,
-                selectionMode: params.selectionMode || 'single'
-            };
-
-            // Step 5: Generate grid UI
-            const gridResult = await this.componentLibrary.generateDataGrid(gridConfig);
-
-            // Step 6: Add SAP-specific enhancements
-            const enhancedResult = await this.enhanceGridResult(gridResult, params, initialData);
-
-            // Step 7: Prepare response
-            const response = this.createGridResponse(enhancedResult, gridConfig, initialData);
-
-            this.logger.info(`✅ UI data grid generated successfully for ${params.entitySet}`);
-
-            return {
-                content: [
-                    {
-                        type: "text",
-                        text: `# SAP ${params.entitySet} Data Grid\n\n` +
-                              `Interactive data grid generated successfully.\n\n` +
-                              `## Grid Features:\n` +
-                              `- Columns: ${gridColumns.length}\n` +
-                              `- Sorting: ${gridConfig.features?.sorting ? '✅' : '❌'}\n` +
-                              `- Filtering: ${gridConfig.features?.filtering ? '✅' : '❌'}\n` +
-                              `- Export: ${gridConfig.features?.export ? '✅' : '❌'}\n` +
-                              `- Virtual Scrolling: ${gridConfig.features?.virtualScrolling ? '✅' : '❌'}\n` +
-                              `- Page Size: ${gridConfig.pageSize}\n` +
-                              `- Selection Mode: ${gridConfig.selectionMode}\n\n` +
-                              `## Data:\n` +
-                              `- Initial Rows: ${initialData.length}\n` +
-                              `- Entity Set: ${params.entitySet}\n\n` +
-                              `## Usage:\n` +
-                              `Embed this grid in your SAP application or use via MCP client.`
-                    },
-                    {
-                        type: "resource",
-                        data: response,
-                        mimeType: "application/json"
-                    }
-                ]
-            };
-
-        } catch (error) {
-            this.logger.error(`❌ Failed to generate UI data grid`, error as Error);
-            return {
-                content: [{
-                    type: "text",
-                    text: `❌ Failed to generate UI data grid: ${(error as Error).message}`
-                }]
-            };
-        }
-    }
-
-    /**
-     * Get entity metadata for grid generation
-     */
-    private async getEntityMetadata(entitySet: string, serviceId?: string): Promise<any> {
-        try {
-            // Mock metadata based on common SAP entity patterns
-            const mockMetadata = {
-                entitySet,
-                properties: this.getMockPropertiesForEntitySet(entitySet)
-            };
-
-            this.logger.debug(`Using mock metadata for entity set: ${entitySet}`);
-            return mockMetadata;
-
-        } catch (error) {
-            this.logger.error(`Failed to get metadata for entity set ${entitySet}`, error as Error);
-            throw error;
-        }
-    }
-
-    /**
-     * Generate mock properties based on entity set name
-     */
-    private getMockPropertiesForEntitySet(entitySet: string): any {
-        const commonFields = {
-            ID: { type: 'Edm.String', key: true },
-            CreatedAt: { type: 'Edm.DateTime' },
-            ModifiedAt: { type: 'Edm.DateTime' },
-            Active: { type: 'Edm.Boolean' }
-        };
-
-        const entitySpecificFields: { [key: string]: any } = {
-            Customers: {
-                CustomerID: { type: 'Edm.String', key: true },
-                CompanyName: { type: 'Edm.String' },
-                ContactName: { type: 'Edm.String' },
-                Email: { type: 'Edm.String' },
-                Phone: { type: 'Edm.String' },
-                Country: { type: 'Edm.String' },
-                City: { type: 'Edm.String' },
-                Revenue: { type: 'Edm.Decimal' },
-                Status: { type: 'Edm.String', enum: ['Active', 'Inactive', 'Pending'] }
-            },
-            Products: {
-                ProductID: { type: 'Edm.String', key: true },
-                ProductName: { type: 'Edm.String' },
-                Category: { type: 'Edm.String' },
-                Price: { type: 'Edm.Decimal' },
-                UnitsInStock: { type: 'Edm.Int32' },
-                Discontinued: { type: 'Edm.Boolean' },
-                SupplierID: { type: 'Edm.String' },
-                Description: { type: 'Edm.String' }
-            },
-            Orders: {
-                OrderID: { type: 'Edm.String', key: true },
-                CustomerID: { type: 'Edm.String' },
-                OrderDate: { type: 'Edm.DateTime' },
-                ShippedDate: { type: 'Edm.DateTime' },
-                TotalAmount: { type: 'Edm.Decimal' },
-                Status: { type: 'Edm.String', enum: ['Open', 'Processing', 'Shipped', 'Delivered', 'Cancelled'] },
-                ShipCountry: { type: 'Edm.String' },
-                ShipCity: { type: 'Edm.String' }
-            }
-        };
-
-        const specificFields = entitySpecificFields[entitySet] || {
-            Name: { type: 'Edm.String' },
-            Description: { type: 'Edm.String' },
-            Status: { type: 'Edm.String' }
-        };
-
-        return { ...specificFields, ...commonFields };
-    }
-
-    /**
-     * Generate columns from entity metadata
-     */
-    private async generateColumnsFromMetadata(metadata: any): Promise<ColumnConfig[]> {
-        const columns: ColumnConfig[] = [];
-        const properties = metadata.properties || {};
-
-        for (const [propertyName, property] of Object.entries(properties)) {
-            const prop = property as any;
-
-            // Skip system fields for grid display
-            if (['CreatedAt', 'ModifiedAt', 'CreatedBy', 'ModifiedBy'].includes(propertyName)) {
-                continue;
-            }
-
-            const column: ColumnConfig = {
-                key: propertyName,
-                label: this.formatColumnLabel(propertyName),
-                type: this.mapSAPTypeToColumnType(prop.type),
-                sortable: true,
-                filterable: !prop.key, // Primary keys usually don't need filtering
-                width: this.getDefaultColumnWidth(prop.type),
-                formatter: undefined // Formatter functions will be handled in the UI layer
-            };
-
-            columns.push(column);
-        }
-
-        return columns;
-    }
-
-    /**
-     * Map SAP OData types to grid column types
-     */
-    private mapSAPTypeToColumnType(sapType: string): 'text' | 'number' | 'date' | 'boolean' | 'custom' {
-        switch (sapType?.toLowerCase()) {
-            case 'edm.string':
-                return 'text';
-            case 'edm.int32':
-            case 'edm.int64':
-            case 'edm.decimal':
-            case 'edm.double':
-                return 'number';
-            case 'edm.datetime':
-            case 'edm.datetimeoffset':
-            case 'edm.date':
-                return 'date';
-            case 'edm.boolean':
-                return 'boolean';
-            default:
-                return 'text';
-        }
-    }
-
-    /**
-     * Format column header labels
-     */
-    private formatColumnLabel(propertyName: string): string {
-        return propertyName
-            .replace(/([A-Z])/g, ' $1')
-            .replace(/^./, str => str.toUpperCase())
-            .trim();
-    }
-
-    /**
-     * Get default column width based on type
-     */
-    private getDefaultColumnWidth(sapType: string): string {
-        switch (sapType?.toLowerCase()) {
-            case 'edm.boolean':
-                return '80px';
-            case 'edm.int32':
-            case 'edm.int64':
-                return '100px';
-            case 'edm.decimal':
-            case 'edm.double':
-                return '120px';
-            case 'edm.datetime':
-            case 'edm.datetimeoffset':
-                return '150px';
-            case 'edm.date':
-                return '120px';
-            default:
-                return '150px';
-        }
-    }
-
-    /**
-     * Get column formatter function name
-     */
-    private getColumnFormatter(sapType: string, propertyName: string): string | undefined {
-        switch (sapType?.toLowerCase()) {
-            case 'edm.decimal':
-            case 'edm.double':
-                if (propertyName.toLowerCase().includes('price') ||
-                    propertyName.toLowerCase().includes('amount') ||
-                    propertyName.toLowerCase().includes('revenue')) {
-                    return 'formatCurrency';
-                }
-                return 'formatNumber';
-            case 'edm.datetime':
-            case 'edm.datetimeoffset':
-                return 'formatDateTime';
-            case 'edm.date':
-                return 'formatDate';
-            case 'edm.boolean':
-                return 'formatBoolean';
-            default:
-                return undefined;
-        }
-    }
-
-    /**
-     * Fetch initial data for the grid
-     */
-    private async fetchInitialData(entitySet: string, dataQuery?: any): Promise<any[]> {
-        try {
-            // Generate mock data based on entity set
-            const mockData = this.generateMockData(entitySet, dataQuery?.top || 20);
-
-            this.logger.debug(`Generated ${mockData.length} mock records for ${entitySet}`);
-            return mockData;
-
-        } catch (error) {
-            this.logger.error(`Failed to fetch initial data for ${entitySet}`, error as Error);
-            return [];
-        }
-    }
-
-    /**
-     * Generate mock data for different entity sets
-     */
-    private generateMockData(entitySet: string, count: number): any[] {
-        const data: any[] = [];
-
-        for (let i = 1; i <= count; i++) {
-            let record: any;
-
-            switch (entitySet) {
-                case 'Customers':
-                    record = {
-                        CustomerID: `CUST${i.toString().padStart(4, '0')}`,
-                        CompanyName: `Company ${i}`,
-                        ContactName: `Contact Person ${i}`,
-                        Email: `contact${i}@company${i}.com`,
-                        Phone: `+1-555-${i.toString().padStart(4, '0')}`,
-                        Country: ['USA', 'Germany', 'UK', 'France', 'Italy'][i % 5],
-                        City: ['New York', 'Berlin', 'London', 'Paris', 'Rome'][i % 5],
-                        Revenue: Math.round((Math.random() * 1000000) * 100) / 100,
-                        Status: ['Active', 'Inactive', 'Pending'][i % 3],
-                        Active: i % 4 !== 0,
-                        CreatedAt: new Date(2024, 0, i),
-                        ModifiedAt: new Date(2024, 6, i)
-                    };
-                    break;
-
-                case 'Products':
-                    record = {
-                        ProductID: `PROD${i.toString().padStart(4, '0')}`,
-                        ProductName: `Product ${i}`,
-                        Category: ['Electronics', 'Clothing', 'Books', 'Home & Garden', 'Sports'][i % 5],
-                        Price: Math.round((Math.random() * 500 + 10) * 100) / 100,
-                        UnitsInStock: Math.floor(Math.random() * 100),
-                        Discontinued: i % 10 === 0,
-                        SupplierID: `SUP${(i % 5 + 1).toString().padStart(3, '0')}`,
-                        Description: `High-quality product ${i} for various applications`,
-                        Active: i % 8 !== 0,
-                        CreatedAt: new Date(2024, 0, i),
-                        ModifiedAt: new Date(2024, 6, i)
-                    };
-                    break;
-
-                case 'Orders':
-                    record = {
-                        OrderID: `ORD${i.toString().padStart(6, '0')}`,
-                        CustomerID: `CUST${((i % 20) + 1).toString().padStart(4, '0')}`,
-                        OrderDate: new Date(2024, Math.floor(Math.random() * 12), Math.floor(Math.random() * 28) + 1),
-                        ShippedDate: Math.random() > 0.3 ? new Date(2024, Math.floor(Math.random() * 12), Math.floor(Math.random() * 28) + 1) : null,
-                        TotalAmount: Math.round((Math.random() * 5000 + 100) * 100) / 100,
-                        Status: ['Open', 'Processing', 'Shipped', 'Delivered', 'Cancelled'][i % 5],
-                        ShipCountry: ['USA', 'Germany', 'UK', 'France', 'Italy'][i % 5],
-                        ShipCity: ['New York', 'Berlin', 'London', 'Paris', 'Rome'][i % 5],
-                        Active: i % 15 !== 0,
-                        CreatedAt: new Date(2024, 0, i),
-                        ModifiedAt: new Date(2024, 6, i)
-                    };
-                    break;
-
-                default:
-                    record = {
-                        ID: `${entitySet.toUpperCase()}${i.toString().padStart(4, '0')}`,
-                        Name: `${entitySet} Item ${i}`,
-                        Description: `Description for ${entitySet} item ${i}`,
-                        Status: ['Active', 'Inactive'][i % 2],
-                        Active: i % 3 !== 0,
-                        CreatedAt: new Date(2024, 0, i),
-                        ModifiedAt: new Date(2024, 6, i)
-                    };
-            }
-
-            data.push(record);
-        }
-
-        return data;
-    }
-
-    /**
-     * Enhance grid result with SAP-specific functionality
-     */
-    private async enhanceGridResult(gridResult: UIRenderResult, params: any, data: any[]): Promise<UIRenderResult> {
-        // Add SAP-specific CSS
-        const sapCSS = this.generateSAPGridCSS(params.theme || 'sap_horizon');
-
-        // Add SAP-specific JavaScript
-        const sapJS = this.generateSAPGridJS(params.entitySet, data);
-
+      // Check authentication and authorization
+      const authCheck = await this.checkUIAccess('ui.grids');
+      if (!authCheck.hasAccess) {
         return {
-            ...gridResult,
-            css: (gridResult.css || '') + sapCSS,
-            javascript: (gridResult.javascript || '') + sapJS
+          content: [
+            {
+              type: 'text',
+              text: `❌ Authorization denied: ${authCheck.reason || 'Access denied for UI grid generation'}\n\nRequired scope: ui.grids`,
+            },
+          ],
         };
+      }
+
+      // Step 1: Get entity metadata
+      const entityMetadata = await this.getEntityMetadata(params.entitySet, params.serviceId);
+
+      // Step 2: Generate columns from metadata or use custom
+      const gridColumns = params.columns
+        ? params.columns.map(col => ({
+            ...col,
+            formatter: undefined, // Convert string formatters to undefined for now
+          }))
+        : await this.generateColumnsFromMetadata(entityMetadata);
+
+      // Step 3: Fetch initial data if query provided
+      const initialData =
+        params.initialData || (await this.fetchInitialData(params.entitySet, params.dataQuery));
+
+      // Step 4: Create grid configuration
+      const gridConfig: GridConfig = {
+        entitySet: params.entitySet,
+        columns: gridColumns,
+        features: {
+          sorting: true,
+          filtering: true,
+          export: true,
+          columnResize: true,
+          virtualScrolling: Boolean(params.pageSize && params.pageSize > 100),
+          ...params.features,
+        },
+        pageSize: params.pageSize || 20,
+        selectionMode: params.selectionMode || 'single',
+      };
+
+      // Step 5: Generate grid UI
+      const gridResult = await this.componentLibrary.generateDataGrid(gridConfig);
+
+      // Step 6: Add SAP-specific enhancements
+      const enhancedResult = await this.enhanceGridResult(gridResult, params, initialData);
+
+      // Step 7: Prepare response
+      const response = this.createGridResponse(enhancedResult, gridConfig, initialData);
+
+      this.logger.info(`✅ UI data grid generated successfully for ${params.entitySet}`);
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text:
+              `# SAP ${params.entitySet} Data Grid\n\n` +
+              `Interactive data grid generated successfully.\n\n` +
+              `## Grid Features:\n` +
+              `- Columns: ${gridColumns.length}\n` +
+              `- Sorting: ${gridConfig.features?.sorting ? '✅' : '❌'}\n` +
+              `- Filtering: ${gridConfig.features?.filtering ? '✅' : '❌'}\n` +
+              `- Export: ${gridConfig.features?.export ? '✅' : '❌'}\n` +
+              `- Virtual Scrolling: ${gridConfig.features?.virtualScrolling ? '✅' : '❌'}\n` +
+              `- Page Size: ${gridConfig.pageSize}\n` +
+              `- Selection Mode: ${gridConfig.selectionMode}\n\n` +
+              `## Data:\n` +
+              `- Initial Rows: ${initialData.length}\n` +
+              `- Entity Set: ${params.entitySet}\n\n` +
+              `## Usage:\n` +
+              `Embed this grid in your SAP application or use via MCP client.`,
+          },
+          {
+            type: 'resource',
+            data: response,
+            mimeType: 'application/json',
+          },
+        ],
+      };
+    } catch (error) {
+      this.logger.error(`❌ Failed to generate UI data grid`, error as Error);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `❌ Failed to generate UI data grid: ${(error as Error).message}`,
+          },
+        ],
+      };
+    }
+  }
+
+  /**
+   * Get entity metadata for grid generation
+   */
+  private async getEntityMetadata(entitySet: string, _serviceId?: string): Promise<any> {
+    try {
+      // Mock metadata based on common SAP entity patterns
+      const mockMetadata = {
+        entitySet,
+        properties: this.getMockPropertiesForEntitySet(entitySet),
+      };
+
+      this.logger.debug(`Using mock metadata for entity set: ${entitySet}`);
+      return mockMetadata;
+    } catch (error) {
+      this.logger.error(`Failed to get metadata for entity set ${entitySet}`, error as Error);
+      throw error;
+    }
+  }
+
+  /**
+   * Generate mock properties based on entity set name
+   */
+  private getMockPropertiesForEntitySet(entitySet: string): any {
+    const commonFields = {
+      ID: { type: 'Edm.String', key: true },
+      CreatedAt: { type: 'Edm.DateTime' },
+      ModifiedAt: { type: 'Edm.DateTime' },
+      Active: { type: 'Edm.Boolean' },
+    };
+
+    const entitySpecificFields: { [key: string]: any } = {
+      Customers: {
+        CustomerID: { type: 'Edm.String', key: true },
+        CompanyName: { type: 'Edm.String' },
+        ContactName: { type: 'Edm.String' },
+        Email: { type: 'Edm.String' },
+        Phone: { type: 'Edm.String' },
+        Country: { type: 'Edm.String' },
+        City: { type: 'Edm.String' },
+        Revenue: { type: 'Edm.Decimal' },
+        Status: { type: 'Edm.String', enum: ['Active', 'Inactive', 'Pending'] },
+      },
+      Products: {
+        ProductID: { type: 'Edm.String', key: true },
+        ProductName: { type: 'Edm.String' },
+        Category: { type: 'Edm.String' },
+        Price: { type: 'Edm.Decimal' },
+        UnitsInStock: { type: 'Edm.Int32' },
+        Discontinued: { type: 'Edm.Boolean' },
+        SupplierID: { type: 'Edm.String' },
+        Description: { type: 'Edm.String' },
+      },
+      Orders: {
+        OrderID: { type: 'Edm.String', key: true },
+        CustomerID: { type: 'Edm.String' },
+        OrderDate: { type: 'Edm.DateTime' },
+        ShippedDate: { type: 'Edm.DateTime' },
+        TotalAmount: { type: 'Edm.Decimal' },
+        Status: {
+          type: 'Edm.String',
+          enum: ['Open', 'Processing', 'Shipped', 'Delivered', 'Cancelled'],
+        },
+        ShipCountry: { type: 'Edm.String' },
+        ShipCity: { type: 'Edm.String' },
+      },
+    };
+
+    const specificFields = entitySpecificFields[entitySet] || {
+      Name: { type: 'Edm.String' },
+      Description: { type: 'Edm.String' },
+      Status: { type: 'Edm.String' },
+    };
+
+    return { ...specificFields, ...commonFields };
+  }
+
+  /**
+   * Generate columns from entity metadata
+   */
+  private async generateColumnsFromMetadata(metadata: any): Promise<ColumnConfig[]> {
+    const columns: ColumnConfig[] = [];
+    const properties = metadata.properties || {};
+
+    for (const [propertyName, property] of Object.entries(properties)) {
+      const prop = property as any;
+
+      // Skip system fields for grid display
+      if (['CreatedAt', 'ModifiedAt', 'CreatedBy', 'ModifiedBy'].includes(propertyName)) {
+        continue;
+      }
+
+      const column: ColumnConfig = {
+        key: propertyName,
+        label: this.formatColumnLabel(propertyName),
+        type: this.mapSAPTypeToColumnType(prop.type),
+        sortable: true,
+        filterable: !prop.key, // Primary keys usually don't need filtering
+        width: this.getDefaultColumnWidth(prop.type),
+        formatter: undefined, // Formatter functions will be handled in the UI layer
+      };
+
+      columns.push(column);
     }
 
-    /**
-     * Generate SAP-specific CSS for data grid
-     */
-    private generateSAPGridCSS(theme: string): string {
-        return `
+    return columns;
+  }
+
+  /**
+   * Map SAP OData types to grid column types
+   */
+  private mapSAPTypeToColumnType(
+    sapType: string
+  ): 'text' | 'number' | 'date' | 'boolean' | 'custom' {
+    switch (sapType?.toLowerCase()) {
+      case 'edm.string':
+        return 'text';
+      case 'edm.int32':
+      case 'edm.int64':
+      case 'edm.decimal':
+      case 'edm.double':
+        return 'number';
+      case 'edm.datetime':
+      case 'edm.datetimeoffset':
+      case 'edm.date':
+        return 'date';
+      case 'edm.boolean':
+        return 'boolean';
+      default:
+        return 'text';
+    }
+  }
+
+  /**
+   * Format column header labels
+   */
+  private formatColumnLabel(propertyName: string): string {
+    return propertyName
+      .replace(/([A-Z])/g, ' $1')
+      .replace(/^./, str => str.toUpperCase())
+      .trim();
+  }
+
+  /**
+   * Get default column width based on type
+   */
+  private getDefaultColumnWidth(sapType: string): string {
+    switch (sapType?.toLowerCase()) {
+      case 'edm.boolean':
+        return '80px';
+      case 'edm.int32':
+      case 'edm.int64':
+        return '100px';
+      case 'edm.decimal':
+      case 'edm.double':
+        return '120px';
+      case 'edm.datetime':
+      case 'edm.datetimeoffset':
+        return '150px';
+      case 'edm.date':
+        return '120px';
+      default:
+        return '150px';
+    }
+  }
+
+  /**
+   * Get column formatter function name
+   */
+  private getColumnFormatter(sapType: string, propertyName: string): string | undefined {
+    switch (sapType?.toLowerCase()) {
+      case 'edm.decimal':
+      case 'edm.double':
+        if (
+          propertyName.toLowerCase().includes('price') ||
+          propertyName.toLowerCase().includes('amount') ||
+          propertyName.toLowerCase().includes('revenue')
+        ) {
+          return 'formatCurrency';
+        }
+        return 'formatNumber';
+      case 'edm.datetime':
+      case 'edm.datetimeoffset':
+        return 'formatDateTime';
+      case 'edm.date':
+        return 'formatDate';
+      case 'edm.boolean':
+        return 'formatBoolean';
+      default:
+        return undefined;
+    }
+  }
+
+  /**
+   * Fetch initial data for the grid
+   */
+  private async fetchInitialData(entitySet: string, dataQuery?: any): Promise<any[]> {
+    try {
+      // Generate mock data based on entity set
+      const mockData = this.generateMockData(entitySet, dataQuery?.top || 20);
+
+      this.logger.debug(`Generated ${mockData.length} mock records for ${entitySet}`);
+      return mockData;
+    } catch (error) {
+      this.logger.error(`Failed to fetch initial data for ${entitySet}`, error as Error);
+      return [];
+    }
+  }
+
+  /**
+   * Generate mock data for different entity sets
+   */
+  private generateMockData(entitySet: string, count: number): any[] {
+    const data: any[] = [];
+
+    for (let i = 1; i <= count; i++) {
+      let record: any;
+
+      switch (entitySet) {
+        case 'Customers':
+          record = {
+            CustomerID: `CUST${i.toString().padStart(4, '0')}`,
+            CompanyName: `Company ${i}`,
+            ContactName: `Contact Person ${i}`,
+            Email: `contact${i}@company${i}.com`,
+            Phone: `+1-555-${i.toString().padStart(4, '0')}`,
+            Country: ['USA', 'Germany', 'UK', 'France', 'Italy'][i % 5],
+            City: ['New York', 'Berlin', 'London', 'Paris', 'Rome'][i % 5],
+            Revenue: Math.round(Math.random() * 1000000 * 100) / 100,
+            Status: ['Active', 'Inactive', 'Pending'][i % 3],
+            Active: i % 4 !== 0,
+            CreatedAt: new Date(2024, 0, i),
+            ModifiedAt: new Date(2024, 6, i),
+          };
+          break;
+
+        case 'Products':
+          record = {
+            ProductID: `PROD${i.toString().padStart(4, '0')}`,
+            ProductName: `Product ${i}`,
+            Category: ['Electronics', 'Clothing', 'Books', 'Home & Garden', 'Sports'][i % 5],
+            Price: Math.round((Math.random() * 500 + 10) * 100) / 100,
+            UnitsInStock: Math.floor(Math.random() * 100),
+            Discontinued: i % 10 === 0,
+            SupplierID: `SUP${((i % 5) + 1).toString().padStart(3, '0')}`,
+            Description: `High-quality product ${i} for various applications`,
+            Active: i % 8 !== 0,
+            CreatedAt: new Date(2024, 0, i),
+            ModifiedAt: new Date(2024, 6, i),
+          };
+          break;
+
+        case 'Orders':
+          record = {
+            OrderID: `ORD${i.toString().padStart(6, '0')}`,
+            CustomerID: `CUST${((i % 20) + 1).toString().padStart(4, '0')}`,
+            OrderDate: new Date(
+              2024,
+              Math.floor(Math.random() * 12),
+              Math.floor(Math.random() * 28) + 1
+            ),
+            ShippedDate:
+              Math.random() > 0.3
+                ? new Date(2024, Math.floor(Math.random() * 12), Math.floor(Math.random() * 28) + 1)
+                : null,
+            TotalAmount: Math.round((Math.random() * 5000 + 100) * 100) / 100,
+            Status: ['Open', 'Processing', 'Shipped', 'Delivered', 'Cancelled'][i % 5],
+            ShipCountry: ['USA', 'Germany', 'UK', 'France', 'Italy'][i % 5],
+            ShipCity: ['New York', 'Berlin', 'London', 'Paris', 'Rome'][i % 5],
+            Active: i % 15 !== 0,
+            CreatedAt: new Date(2024, 0, i),
+            ModifiedAt: new Date(2024, 6, i),
+          };
+          break;
+
+        default:
+          record = {
+            ID: `${entitySet.toUpperCase()}${i.toString().padStart(4, '0')}`,
+            Name: `${entitySet} Item ${i}`,
+            Description: `Description for ${entitySet} item ${i}`,
+            Status: ['Active', 'Inactive'][i % 2],
+            Active: i % 3 !== 0,
+            CreatedAt: new Date(2024, 0, i),
+            ModifiedAt: new Date(2024, 6, i),
+          };
+      }
+
+      data.push(record);
+    }
+
+    return data;
+  }
+
+  /**
+   * Enhance grid result with SAP-specific functionality
+   */
+  private async enhanceGridResult(
+    gridResult: UIRenderResult,
+    params: any,
+    data: any[]
+  ): Promise<UIRenderResult> {
+    // Add SAP-specific CSS
+    const sapCSS = this.generateSAPGridCSS(params.theme || 'sap_horizon');
+
+    // Add SAP-specific JavaScript
+    const sapJS = this.generateSAPGridJS(params.entitySet, data);
+
+    return {
+      ...gridResult,
+      css: (gridResult.css || '') + sapCSS,
+      javascript: (gridResult.javascript || '') + sapJS,
+    };
+  }
+
+  /**
+   * Generate SAP-specific CSS for data grid
+   */
+  private generateSAPGridCSS(theme: string): string {
+    return `
             /* SAP ${theme} Data Grid Styles */
             .sap-data-grid {
                 background: white;
@@ -709,13 +740,13 @@ Examples:
                 }
             }
         `;
-    }
+  }
 
-    /**
-     * Generate SAP-specific JavaScript for data grid
-     */
-    private generateSAPGridJS(entitySet: string, data: any[]): string {
-        return `
+  /**
+   * Generate SAP-specific JavaScript for data grid
+   */
+  private generateSAPGridJS(entitySet: string, data: any[]): string {
+    return `
             // SAP Data Grid Handler for ${entitySet}
             class SAPDataGrid {
                 constructor(entitySet, initialData) {
@@ -1002,38 +1033,40 @@ Examples:
                 });
             });
         `;
-    }
+  }
 
-    /**
-     * Create grid response object
-     */
-    private createGridResponse(gridResult: UIRenderResult, gridConfig: GridConfig, data: any[]): any {
-        return {
-            gridId: `sap-grid-${gridConfig.entitySet}-${Date.now()}`,
-            entitySet: gridConfig.entitySet,
-            columns: gridConfig.columns,
-            features: gridConfig.features,
-            pageSize: gridConfig.pageSize,
-            selectionMode: gridConfig.selectionMode,
-            html: gridResult.html,
-            css: gridResult.css,
-            javascript: gridResult.javascript,
-            data: data,
-            metadata: {
-                totalRecords: data.length,
-                generated: new Date().toISOString(),
-                version: '1.0.0',
-                toolName: 'ui-data-grid'
-            }
-        };
-    }
+  /**
+   * Create grid response object
+   */
+  private createGridResponse(gridResult: UIRenderResult, gridConfig: GridConfig, data: any[]): any {
+    return {
+      gridId: `sap-grid-${gridConfig.entitySet}-${Date.now()}`,
+      entitySet: gridConfig.entitySet,
+      columns: gridConfig.columns,
+      features: gridConfig.features,
+      pageSize: gridConfig.pageSize,
+      selectionMode: gridConfig.selectionMode,
+      html: gridResult.html,
+      css: gridResult.css,
+      javascript: gridResult.javascript,
+      data: data,
+      metadata: {
+        totalRecords: data.length,
+        generated: new Date().toISOString(),
+        version: '1.0.0',
+        toolName: 'ui-data-grid',
+      },
+    };
+  }
 
-    /**
-     * Check UI access permissions
-     */
-    private async checkUIAccess(requiredScope: string): Promise<{ hasAccess: boolean; reason?: string }> {
-        // In a real implementation, this would check the current user's JWT token
-        // For now, we'll return true (access granted)
-        return { hasAccess: true };
-    }
+  /**
+   * Check UI access permissions
+   */
+  private async checkUIAccess(
+    _requiredScope: string
+  ): Promise<{ hasAccess: boolean; reason?: string }> {
+    // In a real implementation, this would check the current user's JWT token
+    // For now, we'll return true (access granted)
+    return { hasAccess: true };
+  }
 }

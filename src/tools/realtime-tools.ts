@@ -6,13 +6,7 @@
 import { z } from 'zod';
 import { Logger } from '../utils/logger.js';
 import { RealtimeAnalyticsService } from '../services/realtime-analytics.js';
-import {
-  StreamSubscriptionSchema,
-  KPIDashboardSchema,
-  PredictiveAnalysisSchema,
-  StreamingDataPoint,
-  KPIDashboard,
-} from '../types/realtime-types.js';
+import { KPIDashboardSchema } from '../types/realtime-types.js';
 import { DATA_RETENTION, ANALYTICS_INTERVALS } from '../constants/timeouts.js';
 
 // Global instance of the real-time analytics service
@@ -84,7 +78,7 @@ export class RealTimeDataStreamTool {
             status: 'disconnected',
           };
 
-        case 'subscribe':
+        case 'subscribe': {
           if (!args.entityType || !args.serviceId) {
             throw new Error('entityType and serviceId are required for subscription');
           }
@@ -109,6 +103,7 @@ export class RealTimeDataStreamTool {
               'Data will be streamed based on the specified frequency',
             ],
           };
+        }
 
         case 'simulate':
           if (!args.entityType || !args.serviceId) {
@@ -129,7 +124,7 @@ export class RealTimeDataStreamTool {
             },
           };
 
-        case 'status':
+        case 'status': {
           const status = service.getStatus();
           return {
             success: true,
@@ -137,6 +132,7 @@ export class RealTimeDataStreamTool {
             server: status.isInitialized ? 'running' : 'stopped',
             summary: `${status.connections} active connections, ${status.subscriptions} subscriptions, ${status.insights} insights`,
           };
+        }
 
         default:
           throw new Error(`Unknown action: ${args.action}`);
@@ -192,7 +188,7 @@ export class KPIDashboardBuilderTool {
 
     try {
       switch (args.action) {
-        case 'create':
+        case 'create': {
           if (!args.dashboard) {
             throw new Error('Dashboard configuration is required for create action');
           }
@@ -243,8 +239,9 @@ export class KPIDashboardBuilderTool {
               'Customize visualization themes and layouts',
             ],
           };
+        }
 
-        case 'list':
+        case 'list': {
           const dashboards = service.getDashboards();
           return {
             success: true,
@@ -260,8 +257,9 @@ export class KPIDashboardBuilderTool {
             total: dashboards.length,
             summary: `Found ${dashboards.length} KPI dashboards`,
           };
+        }
 
-        case 'get':
+        case 'get': {
           if (!args.dashboardId) {
             throw new Error('Dashboard ID is required for get action');
           }
@@ -275,8 +273,9 @@ export class KPIDashboardBuilderTool {
             realTimeStatus: 'connected',
             lastUpdated: new Date().toISOString(),
           };
+        }
 
-        case 'refresh':
+        case 'refresh': {
           if (!args.dashboardId) {
             throw new Error('Dashboard ID is required for refresh action');
           }
@@ -291,6 +290,7 @@ export class KPIDashboardBuilderTool {
             updates: refreshedData,
             message: 'Dashboard data refreshed successfully',
           };
+        }
 
         default:
           throw new Error(`Unknown action: ${args.action}`);
@@ -451,7 +451,7 @@ export class PredictiveAnalyticsEngineTool {
 
     try {
       switch (args.action) {
-        case 'predict':
+        case 'predict': {
           if (!args.entityType || !args.serviceId || !args.targetMetric || !args.forecastPeriod) {
             throw new Error(
               'entityType, serviceId, targetMetric, and forecastPeriod are required for prediction'
@@ -477,8 +477,9 @@ export class PredictiveAnalyticsEngineTool {
               'Confidence decreases for longer forecast horizons',
             ],
           };
+        }
 
-        case 'train':
+        case 'train': {
           if (!args.entityType || !args.serviceId || !args.targetMetric) {
             throw new Error('entityType, serviceId, and targetMetric are required for training');
           }
@@ -501,8 +502,9 @@ export class PredictiveAnalyticsEngineTool {
             status: 'training',
             progress: 0,
           };
+        }
 
-        case 'list_models':
+        case 'list_models': {
           const models = this.generateMockModels();
 
           return {
@@ -511,8 +513,9 @@ export class PredictiveAnalyticsEngineTool {
             total: models.length,
             summary: `Found ${models.length} trained predictive models`,
           };
+        }
 
-        case 'evaluate':
+        case 'evaluate': {
           if (!args.modelId) {
             throw new Error('Model ID is required for evaluation');
           }
@@ -529,8 +532,9 @@ export class PredictiveAnalyticsEngineTool {
               'Monitor prediction accuracy in production',
             ],
           };
+        }
 
-        case 'get_model':
+        case 'get_model': {
           if (!args.modelId) {
             throw new Error('Model ID is required');
           }
@@ -541,6 +545,7 @@ export class PredictiveAnalyticsEngineTool {
             success: true,
             model: modelDetails,
           };
+        }
 
         default:
           throw new Error(`Unknown action: ${args.action}`);
@@ -665,7 +670,7 @@ export class PredictiveAnalyticsEngineTool {
     ];
   }
 
-  private generateModelEvaluation(modelId: string): any {
+  private generateModelEvaluation(_modelId: string): any {
     return {
       accuracy: 0.89 + Math.random() * 0.1,
       precision: 0.85 + Math.random() * 0.1,
@@ -765,7 +770,7 @@ export class BusinessIntelligenceInsightsTool {
 
     try {
       switch (args.action) {
-        case 'generate':
+        case 'generate': {
           const insights = this.generateBusinessInsights(args);
 
           return {
@@ -787,8 +792,9 @@ export class BusinessIntelligenceInsightsTool {
             },
             recommendations: this.generateGlobalRecommendations(insights),
           };
+        }
 
-        case 'list':
+        case 'list': {
           const existingInsights = service.getInsights();
 
           return {
@@ -805,8 +811,9 @@ export class BusinessIntelligenceInsightsTool {
             total: existingInsights.length,
             active: existingInsights.filter(i => !i.expires || i.expires > new Date()).length,
           };
+        }
 
-        case 'get':
+        case 'get': {
           if (!args.insightId) {
             throw new Error('Insight ID is required for get action');
           }
@@ -829,8 +836,9 @@ export class BusinessIntelligenceInsightsTool {
               actionsPlan: this.generateActionPlan(insight),
             },
           };
+        }
 
-        case 'configure':
+        case 'configure': {
           const configuration = this.generateInsightConfiguration(args);
 
           return {
@@ -839,8 +847,9 @@ export class BusinessIntelligenceInsightsTool {
             configuration,
             status: 'active',
           };
+        }
 
-        case 'export':
+        case 'export': {
           const exportData = this.generateExportData(service.getInsights(), args.exportFormat!);
 
           return {
@@ -850,6 +859,7 @@ export class BusinessIntelligenceInsightsTool {
             recordCount: service.getInsights().length,
             generatedAt: new Date().toISOString(),
           };
+        }
 
         default:
           throw new Error(`Unknown action: ${args.action}`);

@@ -1,11 +1,13 @@
 import xsenv from '@sap/xsenv';
+import { createRequire } from 'node:module';
 import { Logger } from '../utils/logger.js';
 
 // Import SAP logging with fallback
 let SAPLogging: any;
+const loadModule = createRequire(import.meta.url);
 try {
-  SAPLogging = require('@sap/logging');
-} catch (e) {
+  SAPLogging = loadModule('@sap/logging');
+} catch (_e) {
   // SAP Logging not available, using fallback - logged at class initialization
   SAPLogging = null;
 }
@@ -51,7 +53,7 @@ export class CloudLoggingService {
         services = xsenv.getServices({
           logging: { label: 'application-logs' },
         });
-      } catch (e) {
+      } catch (_e) {
         // Service lookup failed - continue with fallback
         services = {};
       }

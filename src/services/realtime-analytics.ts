@@ -11,15 +11,10 @@ import {
   WebSocketConnection,
   StreamSubscription,
   KPIDashboard,
-  KPIWidget,
   BusinessIntelligenceEngine,
-  PredictiveModel,
   BusinessInsight,
   RealtimeConfig,
   TrendData,
-  StreamingFrequency,
-  AnalyzerType,
-  InsightType,
 } from '../types/realtime-types.js';
 import {
   NETWORK_TIMEOUTS,
@@ -190,7 +185,7 @@ export class RealtimeAnalyticsService extends EventEmitter {
         default:
           ws.send(JSON.stringify({ error: 'Unknown message type', type: message.type }));
       }
-    } catch (error) {
+    } catch (_error) {
       ws.send(JSON.stringify({ error: 'Invalid message format' }));
     }
   }

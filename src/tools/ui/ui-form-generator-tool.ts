@@ -3,25 +3,27 @@
  * Generates interactive forms for SAP entities with validation and data binding
  */
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { SAPClient } from "../../services/sap-client.js";
-import { Logger } from "../../utils/logger.js";
-import { UIComponentLibrary } from "../../ui/components/ui-component-library.js";
-import { IntelligentToolRouter } from "../../middleware/intelligent-tool-router.js";
-import { SecureErrorHandler } from "../../utils/secure-error-handler.js";
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { SAPClient } from '../../services/sap-client.js';
+import { Logger } from '../../utils/logger.js';
+import { UIComponentLibrary } from '../../ui/components/ui-component-library.js';
+import { IntelligentToolRouter } from '../../middleware/intelligent-tool-router.js';
+import { SecureErrorHandler } from '../../utils/secure-error-handler.js';
 import {
-    FormConfig,
-    FieldConfig,
-    ValidationRules,
-    UIRenderResult,
-    ValidationConfig
-} from "../../ui/types/ui-types.js";
-import { z } from "zod";
+  FormConfig,
+  FieldConfig,
+  ValidationRules,
+  UIRenderResult,
+  ValidationConfig,
+} from '../../ui/types/ui-types.js';
+import { z } from 'zod';
 
 const UIFormGeneratorSchema = {
-    entityType: z.string().describe("SAP entity type (e.g., 'Customer', 'Product', 'Order')"),
-    operation: z.enum(['create', 'update', 'search']).describe("Form operation type"),
-    customFields: z.array(z.object({
+  entityType: z.string().describe("SAP entity type (e.g., 'Customer', 'Product', 'Order')"),
+  operation: z.enum(['create', 'update', 'search']).describe('Form operation type'),
+  customFields: z
+    .array(
+      z.object({
         name: z.string(),
         label: z.string(),
         type: z.enum(['text', 'number', 'date', 'datetime', 'boolean', 'select', 'multiselect']),
@@ -30,59 +32,69 @@ const UIFormGeneratorSchema = {
         hidden: z.boolean().optional(),
         placeholder: z.string().optional(),
         defaultValue: z.any().optional(),
-        options: z.array(z.object({
-            key: z.string(),
-            text: z.string(),
-            description: z.string().optional()
-        })).optional(),
-        validation: z.object({
+        options: z
+          .array(
+            z.object({
+              key: z.string(),
+              text: z.string(),
+              description: z.string().optional(),
+            })
+          )
+          .optional(),
+        validation: z
+          .object({
             required: z.boolean().optional(),
             pattern: z.string().optional(),
             minLength: z.number().optional(),
             maxLength: z.number().optional(),
             min: z.number().optional(),
-            max: z.number().optional()
-        }).optional()
-    })).optional().describe("Custom field configurations"),
-    layout: z.enum(['vertical', 'horizontal', 'grid']).optional().describe("Form layout type"),
-    theme: z.enum(['sap_horizon', 'sap_fiori_3']).optional().describe("SAP UI theme"),
-    validation: z.record(z.object({
+            max: z.number().optional(),
+          })
+          .optional(),
+      })
+    )
+    .optional()
+    .describe('Custom field configurations'),
+  layout: z.enum(['vertical', 'horizontal', 'grid']).optional().describe('Form layout type'),
+  theme: z.enum(['sap_horizon', 'sap_fiori_3']).optional().describe('SAP UI theme'),
+  validation: z
+    .record(
+      z.object({
         required: z.boolean().optional(),
         pattern: z.string().optional(),
         minLength: z.number().optional(),
         maxLength: z.number().optional(),
         min: z.number().optional(),
-        max: z.number().optional()
-    })).optional().describe("Field validation rules")
+        max: z.number().optional(),
+      })
+    )
+    .optional()
+    .describe('Field validation rules'),
 };
 
 export class UIFormGeneratorTool {
-    private mcpServer: McpServer;
-    private sapClient: SAPClient;
-    private logger: Logger;
-    private componentLibrary: UIComponentLibrary;
-    private intelligentRouter: IntelligentToolRouter;
-    private errorHandler: SecureErrorHandler;
+  private mcpServer: McpServer;
+  private sapClient: SAPClient;
+  private logger: Logger;
+  private componentLibrary: UIComponentLibrary;
+  private intelligentRouter: IntelligentToolRouter;
+  private errorHandler: SecureErrorHandler;
 
-    constructor(
-        mcpServer: McpServer,
-        sapClient: SAPClient,
-        logger: Logger
-    ) {
-        this.mcpServer = mcpServer;
-        this.sapClient = sapClient;
-        this.logger = logger;
-        this.componentLibrary = new UIComponentLibrary();
-        this.intelligentRouter = new IntelligentToolRouter();
-        this.errorHandler = new SecureErrorHandler(logger);
-    }
+  constructor(mcpServer: McpServer, sapClient: SAPClient, logger: Logger) {
+    this.mcpServer = mcpServer;
+    this.sapClient = sapClient;
+    this.logger = logger;
+    this.componentLibrary = new UIComponentLibrary();
+    this.intelligentRouter = new IntelligentToolRouter();
+    this.errorHandler = new SecureErrorHandler(logger);
+  }
 
-    public async register(): Promise<void> {
-        this.mcpServer.registerTool(
-            "ui-form-generator",
-            {
-                title: "UI Form Generator",
-                description: `Generate interactive forms for SAP entities with validation and data binding.
+  public async register(): Promise<void> {
+    this.mcpServer.registerTool(
+      'ui-form-generator',
+      {
+        title: 'UI Form Generator',
+        description: `Generate interactive forms for SAP entities with validation and data binding.
 
 Features:
 - Dynamic form generation based on SAP entity metadata
@@ -99,308 +111,318 @@ Examples:
 - Create customer form: {"entityType": "Customer", "operation": "create"}
 - Search products with custom fields: {"entityType": "Product", "operation": "search", "customFields": [...]}
 - Update order with validation: {"entityType": "Order", "operation": "update", "validation": {...}}`,
-                inputSchema: UIFormGeneratorSchema
-            },
-            async (args: Record<string, unknown>) => {
-                return await this.handleFormGeneration(args);
-            }
-        );
+        inputSchema: UIFormGeneratorSchema,
+      },
+      async (args: Record<string, unknown>) => {
+        return await this.handleFormGeneration(args);
+      }
+    );
 
-        this.logger.info("✅ UI Form Generator tool registered successfully");
-    }
+    this.logger.info('✅ UI Form Generator tool registered successfully');
+  }
 
-    private async handleFormGeneration(args: unknown): Promise<any> {
-        try {
-            // Validate input parameters
-            const params = z.object(UIFormGeneratorSchema).parse(args);
+  private async handleFormGeneration(args: unknown): Promise<any> {
+    try {
+      // Validate input parameters
+      const params = z.object(UIFormGeneratorSchema).parse(args);
 
-            this.logger.info(`🎨 Generating UI form for entity: ${params.entityType}, operation: ${params.operation}`);
+      this.logger.info(
+        `🎨 Generating UI form for entity: ${params.entityType}, operation: ${params.operation}`
+      );
 
-            // Check authentication and authorization
-            const authCheck = await this.checkUIAccess('ui.forms');
-            if (!authCheck.hasAccess) {
-                return {
-                    content: [{
-                        type: "text",
-                        text: `❌ Authorization denied: ${authCheck.reason || 'Access denied for UI form generation'}\n\nRequired scope: ui.forms`
-                    }]
-                };
-            }
-
-            // Step 1: Get entity metadata from SAP
-            const entityMetadata = await this.getEntityMetadata(params.entityType);
-
-            // Step 2: Generate form fields from metadata
-            const formFields = await this.generateFormFields(entityMetadata, params);
-
-            // Step 3: Create form configuration
-            const formConfig: FormConfig = {
-                entityType: params.entityType,
-                operation: params.operation,
-                layout: params.layout || 'vertical',
-                theme: params.theme || 'sap_horizon',
-                customFields: formFields,
-                validation: params.validation || this.generateDefaultValidation(formFields)
-            };
-
-            // Step 4: Generate form UI
-            const formResult = await this.componentLibrary.generateForm(formConfig);
-
-            // Step 5: Add SAP-specific enhancements
-            const enhancedResult = await this.enhanceFormResult(formResult, params);
-
-            // Step 6: Prepare response
-            const response = this.createFormResponse(enhancedResult, formConfig);
-
-            this.logger.info(`✅ UI form generated successfully for ${params.entityType}`);
-
-            return {
-                content: [
-                    {
-                        type: "text",
-                        text: `# SAP ${params.entityType} Form (${params.operation})\n\n` +
-                              `Form generated successfully with ${formFields.length} fields.\n\n` +
-                              `## Form Features:\n` +
-                              `- Layout: ${formConfig.layout}\n` +
-                              `- Theme: ${formConfig.theme}\n` +
-                              `- Validation: ${Object.keys(formConfig.validation || {}).length} rules\n` +
-                              `- Fields: ${formFields.map(f => f.name).join(', ')}\n\n` +
-                              `## Usage:\n` +
-                              `Embed this form in your SAP application or use via MCP client.\n\n` +
-                              `## Technical Details:\n` +
-                              `- Form ID: ${response.formId}\n` +
-                              `- Entity Type: ${params.entityType}\n` +
-                              `- Operation: ${params.operation}`
-                    },
-                    {
-                        type: "resource",
-                        data: response,
-                        mimeType: "application/json"
-                    }
-                ]
-            };
-
-        } catch (error) {
-            this.logger.error(`❌ Failed to generate UI form`, error as Error);
-            return {
-                content: [{
-                    type: "text",
-                    text: `❌ Failed to generate UI form: ${(error as Error).message}`
-                }]
-            };
-        }
-    }
-
-    /**
-     * Get entity metadata from SAP services
-     */
-    private async getEntityMetadata(entityType: string): Promise<any> {
-        try {
-            // Mock metadata for now - in real implementation this would call SAP services
-            const mockMetadata = {
-                properties: {
-                    ID: { type: 'Edm.String', key: true, nullable: false },
-                    Name: { type: 'Edm.String', nullable: false, maxLength: 100 },
-                    Email: { type: 'Edm.String', nullable: true, maxLength: 255 },
-                    Phone: { type: 'Edm.String', nullable: true, maxLength: 20 },
-                    CreatedAt: { type: 'Edm.DateTime', nullable: false },
-                    Active: { type: 'Edm.Boolean', nullable: false }
-                }
-            };
-
-            this.logger.debug(`Using mock metadata for entity: ${entityType}`);
-            return mockMetadata;
-
-            throw new Error(`Entity type '${entityType}' not found in available SAP services`);
-
-        } catch (error) {
-            this.logger.error(`Failed to get metadata for entity ${entityType}`, error as Error);
-            throw error;
-        }
-    }
-
-    /**
-     * Generate form fields from entity metadata
-     */
-    private async generateFormFields(metadata: any, params: any): Promise<FieldConfig[]> {
-        const fields: FieldConfig[] = [];
-
-        // Use custom fields if provided
-        if (params.customFields && params.customFields.length > 0) {
-            return params.customFields;
-        }
-
-        // Generate fields from metadata
-        if (metadata.properties) {
-            for (const [propertyName, property] of Object.entries(metadata.properties)) {
-                const prop = property as any;
-
-                const field: FieldConfig = {
-                    name: propertyName,
-                    label: this.formatFieldLabel(propertyName),
-                    type: this.mapSAPTypeToFieldType(prop.type),
-                    required: !prop.nullable,
-                    readonly: prop.key === true, // Primary keys are readonly in update forms
-                    hidden: this.shouldHideField(propertyName, params.operation),
-                    placeholder: this.generatePlaceholder(propertyName, prop.type),
-                    validation: this.generateFieldValidation(prop)
-                };
-
-                // Add options for enum types
-                if (prop.enum && prop.enum.length > 0) {
-                    field.options = prop.enum.map((value: string) => ({
-                        key: value,
-                        text: value
-                    }));
-                }
-
-                fields.push(field);
-            }
-        }
-
-        return fields;
-    }
-
-    /**
-     * Map SAP OData types to UI field types
-     */
-    private mapSAPTypeToFieldType(sapType: string): 'text' | 'number' | 'date' | 'datetime' | 'boolean' | 'select' | 'multiselect' {
-        switch (sapType?.toLowerCase()) {
-            case 'edm.string':
-                return 'text';
-            case 'edm.int32':
-            case 'edm.int64':
-            case 'edm.decimal':
-            case 'edm.double':
-                return 'number';
-            case 'edm.datetime':
-            case 'edm.datetimeoffset':
-                return 'datetime';
-            case 'edm.date':
-                return 'date';
-            case 'edm.boolean':
-                return 'boolean';
-            default:
-                return 'text';
-        }
-    }
-
-    /**
-     * Format field name to human-readable label
-     */
-    private formatFieldLabel(fieldName: string): string {
-        return fieldName
-            .replace(/([A-Z])/g, ' $1') // Add space before capital letters
-            .replace(/^./, str => str.toUpperCase()) // Capitalize first letter
-            .trim();
-    }
-
-    /**
-     * Determine if field should be hidden based on operation
-     */
-    private shouldHideField(fieldName: string, operation: string): boolean {
-        const hiddenFields: { [key: string]: string[] } = {
-            create: ['id', 'createdAt', 'modifiedAt', 'createdBy', 'modifiedBy'],
-            update: ['createdAt', 'createdBy'],
-            search: []
-        };
-
-        return hiddenFields[operation]?.includes(fieldName.toLowerCase()) || false;
-    }
-
-    /**
-     * Generate placeholder text for field
-     */
-    private generatePlaceholder(fieldName: string, sapType: string): string {
-        switch (sapType?.toLowerCase()) {
-            case 'edm.string':
-                return `Enter ${this.formatFieldLabel(fieldName).toLowerCase()}`;
-            case 'edm.int32':
-            case 'edm.int64':
-                return 'Enter number';
-            case 'edm.decimal':
-            case 'edm.double':
-                return 'Enter decimal value';
-            case 'edm.datetime':
-            case 'edm.datetimeoffset':
-                return 'Select date and time';
-            case 'edm.date':
-                return 'Select date';
-            default:
-                return `Enter ${this.formatFieldLabel(fieldName).toLowerCase()}`;
-        }
-    }
-
-    /**
-     * Generate field validation from SAP metadata
-     */
-    private generateFieldValidation(property: any): ValidationConfig {
-        const validation: ValidationConfig = {};
-
-        if (!property.nullable) {
-            validation.required = true;
-        }
-
-        if (property.maxLength) {
-            validation.maxLength = property.maxLength;
-        }
-
-        // Add type-specific validation
-        switch (property.type?.toLowerCase()) {
-            case 'edm.string':
-                if (property.maxLength) {
-                    validation.maxLength = property.maxLength;
-                }
-                break;
-            case 'edm.int32':
-                validation.pattern = '^-?\\d+$';
-                break;
-            case 'edm.decimal':
-            case 'edm.double':
-                validation.pattern = '^-?\\d*\\.?\\d+$';
-                break;
-        }
-
-        return validation;
-    }
-
-    /**
-     * Generate default validation rules for all fields
-     */
-    private generateDefaultValidation(fields: FieldConfig[]): ValidationRules {
-        const validationRules: ValidationRules = {};
-
-        fields.forEach(field => {
-            if (field.validation) {
-                validationRules[field.name] = field.validation;
-            }
-        });
-
-        return validationRules;
-    }
-
-    /**
-     * Enhance form result with SAP-specific functionality
-     */
-    private async enhanceFormResult(formResult: UIRenderResult, params: any): Promise<UIRenderResult> {
-        // Add SAP-specific CSS
-        const sapCSS = this.generateSAPFormCSS(params.theme || 'sap_horizon');
-
-        // Add SAP-specific JavaScript
-        const sapJS = this.generateSAPFormJS(params.entityType, params.operation);
-
+      // Check authentication and authorization
+      const authCheck = await this.checkUIAccess('ui.forms');
+      if (!authCheck.hasAccess) {
         return {
-            ...formResult,
-            css: (formResult.css || '') + sapCSS,
-            javascript: (formResult.javascript || '') + sapJS
+          content: [
+            {
+              type: 'text',
+              text: `❌ Authorization denied: ${authCheck.reason || 'Access denied for UI form generation'}\n\nRequired scope: ui.forms`,
+            },
+          ],
         };
+      }
+
+      // Step 1: Get entity metadata from SAP
+      const entityMetadata = await this.getEntityMetadata(params.entityType);
+
+      // Step 2: Generate form fields from metadata
+      const formFields = await this.generateFormFields(entityMetadata, params);
+
+      // Step 3: Create form configuration
+      const formConfig: FormConfig = {
+        entityType: params.entityType,
+        operation: params.operation,
+        layout: params.layout || 'vertical',
+        theme: params.theme || 'sap_horizon',
+        customFields: formFields,
+        validation: params.validation || this.generateDefaultValidation(formFields),
+      };
+
+      // Step 4: Generate form UI
+      const formResult = await this.componentLibrary.generateForm(formConfig);
+
+      // Step 5: Add SAP-specific enhancements
+      const enhancedResult = await this.enhanceFormResult(formResult, params);
+
+      // Step 6: Prepare response
+      const response = this.createFormResponse(enhancedResult, formConfig);
+
+      this.logger.info(`✅ UI form generated successfully for ${params.entityType}`);
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text:
+              `# SAP ${params.entityType} Form (${params.operation})\n\n` +
+              `Form generated successfully with ${formFields.length} fields.\n\n` +
+              `## Form Features:\n` +
+              `- Layout: ${formConfig.layout}\n` +
+              `- Theme: ${formConfig.theme}\n` +
+              `- Validation: ${Object.keys(formConfig.validation || {}).length} rules\n` +
+              `- Fields: ${formFields.map(f => f.name).join(', ')}\n\n` +
+              `## Usage:\n` +
+              `Embed this form in your SAP application or use via MCP client.\n\n` +
+              `## Technical Details:\n` +
+              `- Form ID: ${response.formId}\n` +
+              `- Entity Type: ${params.entityType}\n` +
+              `- Operation: ${params.operation}`,
+          },
+          {
+            type: 'resource',
+            data: response,
+            mimeType: 'application/json',
+          },
+        ],
+      };
+    } catch (error) {
+      this.logger.error(`❌ Failed to generate UI form`, error as Error);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `❌ Failed to generate UI form: ${(error as Error).message}`,
+          },
+        ],
+      };
+    }
+  }
+
+  /**
+   * Get entity metadata from SAP services
+   */
+  private async getEntityMetadata(entityType: string): Promise<any> {
+    try {
+      // Mock metadata for now - in real implementation this would call SAP services
+      const mockMetadata = {
+        properties: {
+          ID: { type: 'Edm.String', key: true, nullable: false },
+          Name: { type: 'Edm.String', nullable: false, maxLength: 100 },
+          Email: { type: 'Edm.String', nullable: true, maxLength: 255 },
+          Phone: { type: 'Edm.String', nullable: true, maxLength: 20 },
+          CreatedAt: { type: 'Edm.DateTime', nullable: false },
+          Active: { type: 'Edm.Boolean', nullable: false },
+        },
+      };
+
+      this.logger.debug(`Using mock metadata for entity: ${entityType}`);
+      return mockMetadata;
+
+      throw new Error(`Entity type '${entityType}' not found in available SAP services`);
+    } catch (error) {
+      this.logger.error(`Failed to get metadata for entity ${entityType}`, error as Error);
+      throw error;
+    }
+  }
+
+  /**
+   * Generate form fields from entity metadata
+   */
+  private async generateFormFields(metadata: any, params: any): Promise<FieldConfig[]> {
+    const fields: FieldConfig[] = [];
+
+    // Use custom fields if provided
+    if (params.customFields && params.customFields.length > 0) {
+      return params.customFields;
     }
 
-    /**
-     * Generate SAP-specific CSS
-     */
-    private generateSAPFormCSS(theme: string): string {
-        return `
+    // Generate fields from metadata
+    if (metadata.properties) {
+      for (const [propertyName, property] of Object.entries(metadata.properties)) {
+        const prop = property as any;
+
+        const field: FieldConfig = {
+          name: propertyName,
+          label: this.formatFieldLabel(propertyName),
+          type: this.mapSAPTypeToFieldType(prop.type),
+          required: !prop.nullable,
+          readonly: prop.key === true, // Primary keys are readonly in update forms
+          hidden: this.shouldHideField(propertyName, params.operation),
+          placeholder: this.generatePlaceholder(propertyName, prop.type),
+          validation: this.generateFieldValidation(prop),
+        };
+
+        // Add options for enum types
+        if (prop.enum && prop.enum.length > 0) {
+          field.options = prop.enum.map((value: string) => ({
+            key: value,
+            text: value,
+          }));
+        }
+
+        fields.push(field);
+      }
+    }
+
+    return fields;
+  }
+
+  /**
+   * Map SAP OData types to UI field types
+   */
+  private mapSAPTypeToFieldType(
+    sapType: string
+  ): 'text' | 'number' | 'date' | 'datetime' | 'boolean' | 'select' | 'multiselect' {
+    switch (sapType?.toLowerCase()) {
+      case 'edm.string':
+        return 'text';
+      case 'edm.int32':
+      case 'edm.int64':
+      case 'edm.decimal':
+      case 'edm.double':
+        return 'number';
+      case 'edm.datetime':
+      case 'edm.datetimeoffset':
+        return 'datetime';
+      case 'edm.date':
+        return 'date';
+      case 'edm.boolean':
+        return 'boolean';
+      default:
+        return 'text';
+    }
+  }
+
+  /**
+   * Format field name to human-readable label
+   */
+  private formatFieldLabel(fieldName: string): string {
+    return fieldName
+      .replace(/([A-Z])/g, ' $1') // Add space before capital letters
+      .replace(/^./, str => str.toUpperCase()) // Capitalize first letter
+      .trim();
+  }
+
+  /**
+   * Determine if field should be hidden based on operation
+   */
+  private shouldHideField(fieldName: string, operation: string): boolean {
+    const hiddenFields: { [key: string]: string[] } = {
+      create: ['id', 'createdAt', 'modifiedAt', 'createdBy', 'modifiedBy'],
+      update: ['createdAt', 'createdBy'],
+      search: [],
+    };
+
+    return hiddenFields[operation]?.includes(fieldName.toLowerCase()) || false;
+  }
+
+  /**
+   * Generate placeholder text for field
+   */
+  private generatePlaceholder(fieldName: string, sapType: string): string {
+    switch (sapType?.toLowerCase()) {
+      case 'edm.string':
+        return `Enter ${this.formatFieldLabel(fieldName).toLowerCase()}`;
+      case 'edm.int32':
+      case 'edm.int64':
+        return 'Enter number';
+      case 'edm.decimal':
+      case 'edm.double':
+        return 'Enter decimal value';
+      case 'edm.datetime':
+      case 'edm.datetimeoffset':
+        return 'Select date and time';
+      case 'edm.date':
+        return 'Select date';
+      default:
+        return `Enter ${this.formatFieldLabel(fieldName).toLowerCase()}`;
+    }
+  }
+
+  /**
+   * Generate field validation from SAP metadata
+   */
+  private generateFieldValidation(property: any): ValidationConfig {
+    const validation: ValidationConfig = {};
+
+    if (!property.nullable) {
+      validation.required = true;
+    }
+
+    if (property.maxLength) {
+      validation.maxLength = property.maxLength;
+    }
+
+    // Add type-specific validation
+    switch (property.type?.toLowerCase()) {
+      case 'edm.string':
+        if (property.maxLength) {
+          validation.maxLength = property.maxLength;
+        }
+        break;
+      case 'edm.int32':
+        validation.pattern = '^-?\\d+$';
+        break;
+      case 'edm.decimal':
+      case 'edm.double':
+        validation.pattern = '^-?\\d*\\.?\\d+$';
+        break;
+    }
+
+    return validation;
+  }
+
+  /**
+   * Generate default validation rules for all fields
+   */
+  private generateDefaultValidation(fields: FieldConfig[]): ValidationRules {
+    const validationRules: ValidationRules = {};
+
+    fields.forEach(field => {
+      if (field.validation) {
+        validationRules[field.name] = field.validation;
+      }
+    });
+
+    return validationRules;
+  }
+
+  /**
+   * Enhance form result with SAP-specific functionality
+   */
+  private async enhanceFormResult(
+    formResult: UIRenderResult,
+    params: any
+  ): Promise<UIRenderResult> {
+    // Add SAP-specific CSS
+    const sapCSS = this.generateSAPFormCSS(params.theme || 'sap_horizon');
+
+    // Add SAP-specific JavaScript
+    const sapJS = this.generateSAPFormJS(params.entityType, params.operation);
+
+    return {
+      ...formResult,
+      css: (formResult.css || '') + sapCSS,
+      javascript: (formResult.javascript || '') + sapJS,
+    };
+  }
+
+  /**
+   * Generate SAP-specific CSS
+   */
+  private generateSAPFormCSS(theme: string): string {
+    return `
             /* SAP ${theme} Theme Styles */
             .sap-form-container {
                 max-width: 800px;
@@ -489,13 +511,13 @@ Examples:
                 background: #d5d9dc;
             }
         `;
-    }
+  }
 
-    /**
-     * Generate SAP-specific JavaScript
-     */
-    private generateSAPFormJS(entityType: string, operation: string): string {
-        return `
+  /**
+   * Generate SAP-specific JavaScript
+   */
+  private generateSAPFormJS(entityType: string, operation: string): string {
+    return `
             // SAP Form Handler for ${entityType}
             class SAPFormHandler {
                 constructor(entityType, operation) {
@@ -664,39 +686,41 @@ Examples:
                 window.sapFormHandler = new SAPFormHandler('${entityType}', '${operation}');
             });
         `;
-    }
+  }
 
-    /**
-     * Create form response object
-     */
-    private createFormResponse(formResult: UIRenderResult, formConfig: FormConfig): any {
-        return {
-            formId: `sap-form-${formConfig.entityType}-${Date.now()}`,
-            entityType: formConfig.entityType,
-            operation: formConfig.operation,
-            layout: formConfig.layout,
-            theme: formConfig.theme,
-            html: formResult.html,
-            css: formResult.css,
-            javascript: formResult.javascript,
-            bindings: formResult.bindings,
-            eventHandlers: formResult.eventHandlers,
-            validation: formConfig.validation,
-            fields: formConfig.customFields,
-            metadata: {
-                generated: new Date().toISOString(),
-                version: '1.0.0',
-                toolName: 'ui-form-generator'
-            }
-        };
-    }
+  /**
+   * Create form response object
+   */
+  private createFormResponse(formResult: UIRenderResult, formConfig: FormConfig): any {
+    return {
+      formId: `sap-form-${formConfig.entityType}-${Date.now()}`,
+      entityType: formConfig.entityType,
+      operation: formConfig.operation,
+      layout: formConfig.layout,
+      theme: formConfig.theme,
+      html: formResult.html,
+      css: formResult.css,
+      javascript: formResult.javascript,
+      bindings: formResult.bindings,
+      eventHandlers: formResult.eventHandlers,
+      validation: formConfig.validation,
+      fields: formConfig.customFields,
+      metadata: {
+        generated: new Date().toISOString(),
+        version: '1.0.0',
+        toolName: 'ui-form-generator',
+      },
+    };
+  }
 
-    /**
-     * Check UI access permissions
-     */
-    private async checkUIAccess(requiredScope: string): Promise<{ hasAccess: boolean; reason?: string }> {
-        // In a real implementation, this would check the current user's JWT token
-        // For now, we'll return true (access granted)
-        return { hasAccess: true };
-    }
+  /**
+   * Check UI access permissions
+   */
+  private async checkUIAccess(
+    _requiredScope: string
+  ): Promise<{ hasAccess: boolean; reason?: string }> {
+    // In a real implementation, this would check the current user's JWT token
+    // For now, we'll return true (access granted)
+    return { hasAccess: true };
+  }
 }

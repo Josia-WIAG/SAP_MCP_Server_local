@@ -4,7 +4,7 @@
  */
 
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
-import { spawn, ChildProcess } from 'child_process';
+import { ChildProcess } from 'child_process';
 import { Logger } from '../src/utils/logger.js';
 
 describe('SAP MCP Server Integration Tests', () => {
@@ -39,7 +39,7 @@ describe('SAP MCP Server Integration Tests', () => {
         username: 'testuser',
         password: 'secret123',
         token: 'jwt-token-here',
-        normalField: 'public-data'
+        normalField: 'public-data',
       };
 
       const sanitized = Logger.sanitize(sensitiveData);
@@ -61,12 +61,7 @@ describe('SAP MCP Server Integration Tests', () => {
 
   describe('Configuration Validation', () => {
     test('should have required environment structure', () => {
-      const requiredEnvVars = [
-        'NODE_ENV',
-        'LOG_LEVEL',
-        'SAP_CLIENT_ID',
-        'SAP_CLIENT_SECRET'
-      ];
+      const requiredEnvVars = ['NODE_ENV', 'LOG_LEVEL', 'SAP_CLIENT_ID', 'SAP_CLIENT_SECRET'];
 
       requiredEnvVars.forEach(envVar => {
         expect(process.env[envVar]).toBeDefined();
@@ -77,12 +72,7 @@ describe('SAP MCP Server Integration Tests', () => {
       const { readFileSync } = await import('fs');
       const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 
-      const requiredScripts = [
-        'build',
-        'start',
-        'test',
-        'test:all'
-      ];
+      const requiredScripts = ['build', 'start', 'test', 'test:all'];
 
       requiredScripts.forEach(script => {
         expect(packageJson.scripts[script]).toBeDefined();

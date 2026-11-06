@@ -113,7 +113,7 @@ export class HealthService {
         this.checkTokenStore(),
       ]);
 
-      const failedChecks = checks.filter((check, index) => {
+      const failedChecks = checks.filter((check, _index) => {
         return (
           check.status === 'rejected' ||
           (check.status === 'fulfilled' && check.value.status === 'unhealthy')
@@ -491,7 +491,7 @@ export class HealthService {
           instanceIndex: vcapApplication.instance_index,
         },
       };
-    } catch (error) {
+    } catch (_error) {
       return {
         status: 'degraded',
         timestamp: new Date().toISOString(),

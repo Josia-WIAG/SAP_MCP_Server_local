@@ -5,8 +5,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { Logger } from '../utils/logger.js';
 import { IASAuthService, TokenData } from './ias-auth-service.js';
-import { TokenStore, StoredTokenData } from './token-store.js';
-import { authMiddleware, AuthenticatedRequest, requireAdmin } from '../middleware/auth.js';
+import { TokenStore } from './token-store.js';
+import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import xssec from '@sap/xssec';
 import xsenv from '@sap/xsenv';
 import { SESSION_LIFETIMES } from '../constants/timeouts.js';
@@ -177,7 +177,7 @@ export class AuthServer {
     // OAuth 2.0 Authorization endpoint
     this.app.get('/authorize', (req: Request, res: Response) => {
       try {
-        const { response_type, client_id, redirect_uri, scope, state } = req.query;
+        const { response_type, client_id, redirect_uri, state } = req.query;
 
         // Validate required parameters
         if (!response_type || !client_id || !redirect_uri) {
@@ -215,7 +215,7 @@ export class AuthServer {
     // OAuth 2.0 callback endpoint
     this.app.get('/callback', async (req: Request, res: Response) => {
       try {
-        const { code, state, error, error_description } = req.query;
+        const { code, error, error_description } = req.query;
 
         if (error) {
           this.logger.error(`OAuth callback error: ${error} - ${error_description}`);
@@ -326,7 +326,6 @@ export class AuthServer {
         }
 
         // Validate the token with IAS - try user info first, fallback to validation for client credentials
-        let tokenData;
         let user = 'unknown';
         let scopes = ['read', 'write'];
 
@@ -335,7 +334,7 @@ export class AuthServer {
           const userInfo = await this.iasAuthService.getUserInfo(access_token);
           user = userInfo.preferred_username || userInfo.email || userInfo.sub;
           scopes = userInfo.scope || ['read', 'write'];
-        } catch (error) {
+        } catch (_error) {
           this.logger.debug(
             'User info failed, trying token validation (likely client credentials token)'
           );
@@ -351,7 +350,7 @@ export class AuthServer {
           scopes = ['read', 'write', 'delete', 'admin']; // Client credentials get broader access
         }
 
-        tokenData = {
+        const tokenData = {
           token: access_token.startsWith('Bearer ') ? access_token : `Bearer ${access_token}`,
           user: user,
           scopes: scopes,
@@ -397,7 +396,6 @@ export class AuthServer {
       try {
         const { grant_type, username, password, code, redirect_uri, refresh_token } = req.body;
         let tokenData: TokenData;
-        let sessionId: string;
 
         if (grant_type === 'authorization_code') {
           // OAuth 2.0 Authorization Code flow
@@ -442,7 +440,7 @@ export class AuthServer {
           clientId: req.get('x-client-id') || `${grant_type || 'password'}-${Date.now()}`,
         };
 
-        sessionId = await this.tokenStore.set(tokenData, clientInfo);
+        const sessionId = await this.tokenStore.set(tokenData, clientInfo);
 
         this.logger.info(
           `User authenticated successfully: ${tokenData.user}, session: ${sessionId}`
@@ -720,7 +718,7 @@ export class AuthServer {
     });
 
     // Error handling middleware
-    this.app.use((error: Error, req: Request, res: Response, next: NextFunction) => {
+    this.app.use((error: Error, req: Request, res: Response, _next: NextFunction) => {
       this.logger.error('Unhandled error:', error);
       res.status(500).json({
         error: 'Internal server error',
@@ -1624,7 +1622,6 @@ export class AuthServer {
       try {
         // Session-based authentication check (same as reload endpoint)
         let isAuthenticated = false;
-        let hasAdminScope = false;
 
         const authSessionId =
           (req.query.session as string) || (req.headers['x-mcp-session-id'] as string);
@@ -1632,7 +1629,6 @@ export class AuthServer {
           const tokenData = await this.tokenStore.get(authSessionId);
           if (tokenData && Date.now() < tokenData.expiresAt) {
             isAuthenticated = true;
-            hasAdminScope = tokenData.scopes?.some(scope => scope.includes('admin')) || false;
           }
         }
 
@@ -1665,7 +1661,6 @@ export class AuthServer {
       try {
         // Session-based authentication check (same as other admin endpoints)
         let isAuthenticated = false;
-        let hasAdminScope = false;
 
         const authSessionId =
           (req.query.session as string) || (req.headers['x-mcp-session-id'] as string);
@@ -1673,7 +1668,6 @@ export class AuthServer {
           const tokenData = await this.tokenStore.get(authSessionId);
           if (tokenData && Date.now() < tokenData.expiresAt) {
             isAuthenticated = true;
-            hasAdminScope = tokenData.scopes?.some(scope => scope.includes('admin')) || false;
           }
         }
 

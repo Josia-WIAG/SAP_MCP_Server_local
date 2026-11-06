@@ -211,7 +211,7 @@ export class AuthFactory {
 
     // Test the new provider
     try {
-      const _newProvider = this.createAuthProvider();
+      this.createAuthProvider();
       this.logger.info(`Successfully switched to auth mechanism: ${mechanism}`);
     } catch (error) {
       this.logger.error(`Failed to switch to auth mechanism ${mechanism}:`, error);
@@ -242,7 +242,7 @@ export class AuthFactory {
 
     // Test the new session manager
     try {
-      const _newSessionManager = this.createSessionManager();
+      this.createSessionManager();
       this.logger.info(`Successfully switched to session mechanism: ${mechanism}`);
     } catch (error) {
       this.logger.error(`Failed to switch to session mechanism ${mechanism}:`, error);

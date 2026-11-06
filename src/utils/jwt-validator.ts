@@ -243,12 +243,7 @@ export class JWTValidator {
       'btp-sap-odata-to-mcp-server';
     const scopes: string[] = [];
 
-    // Map role collections to scopes based on xs-security.json configuration
-    // Role collections can be configured via ROLE_COLLECTIONS environment variable
-    const roleCollections = (
-      process.env.ROLE_COLLECTIONS ||
-      'MCPAdministrator,MCPUser,MCPManager,MCPViewer,MCPUIUser,MCPUIAnalyst,MCPUIDesigner'
-    ).split(',');
+    // Map recognized IAS groups to scopes based on xs-security.json.
 
     for (const group of groups) {
       switch (group) {
@@ -328,8 +323,9 @@ export class JWTValidator {
         return { valid: false, error: 'Invalid JWT format' };
       }
 
-      // Parse header and payload without verification (for basic checks only)
-      const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString());
+      // Validate header JSON too, even though only the payload is used below.
+      // This is a format check, not signature verification.
+      JSON.parse(Buffer.from(parts[0], 'base64url').toString());
       const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
 
       // Check expiration

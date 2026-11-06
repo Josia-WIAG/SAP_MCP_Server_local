@@ -3,51 +3,81 @@ import { z } from 'zod';
 import { MCPToolHandler } from '../../types/mcp-types.js';
 import { UIRenderingEngine } from '../../ui/engines/ui-rendering-engine.js';
 import { UIComponentLibrary } from '../../ui/components/ui-component-library.js';
-import {
-  ReportConfig,
-  DrillDownLevel,
-  ReportFilter,
-  ReportChart,
-  UIComponent
-} from '../../ui/types/ui-types.js';
+import { ReportConfig, DrillDownLevel, ReportChart } from '../../ui/types/ui-types.js';
 import { SAPEntityManager } from '../../core/sap-entity-manager.js';
 import { AuthenticationValidator } from '../../middleware/authentication-validator.js';
 
 const InputSchema = z.object({
-  entityType: z.string().describe('SAP entity type for the report (e.g., "Customer", "SalesOrder")'),
-  reportType: z.enum(['summary', 'detailed', 'analytical', 'custom']).describe('Type of report to generate'),
+  entityType: z
+    .string()
+    .describe('SAP entity type for the report (e.g., "Customer", "SalesOrder")'),
+  reportType: z
+    .enum(['summary', 'detailed', 'analytical', 'custom'])
+    .describe('Type of report to generate'),
   dimensions: z.array(z.string()).describe('Fields to use as report dimensions'),
   measures: z.array(z.string()).describe('Fields to use as report measures'),
-  filters: z.array(z.object({
-    field: z.string(),
-    operator: z.enum(['eq', 'ne', 'gt', 'ge', 'lt', 'le', 'contains', 'startswith', 'endswith']),
-    value: z.union([z.string(), z.number(), z.boolean()])
-  })).optional().describe('Optional filters to apply to the report'),
-  drillDownLevels: z.array(z.object({
-    field: z.string(),
-    entity: z.string().optional(),
-    navigationProperty: z.string().optional()
-  })).optional().describe('Drill-down levels configuration'),
-  exportFormats: z.array(z.enum(['pdf', 'excel', 'csv', 'json', 'xml'])).optional().describe('Export formats to enable'),
-  schedulingOptions: z.object({
-    enabled: z.boolean(),
-    frequency: z.enum(['daily', 'weekly', 'monthly', 'quarterly']).optional(),
-    recipients: z.array(z.string()).optional()
-  }).optional().describe('Report scheduling configuration'),
-  visualizations: z.array(z.object({
-    type: z.enum(['bar', 'line', 'pie', 'scatter', 'area', 'table']),
-    title: z.string(),
-    xAxis: z.string(),
-    yAxis: z.string(),
-    groupBy: z.string().optional()
-  })).optional().describe('Chart visualizations for the report')
+  filters: z
+    .array(
+      z.object({
+        field: z.string(),
+        operator: z.enum([
+          'eq',
+          'ne',
+          'gt',
+          'ge',
+          'lt',
+          'le',
+          'contains',
+          'startswith',
+          'endswith',
+        ]),
+        value: z.union([z.string(), z.number(), z.boolean()]),
+      })
+    )
+    .optional()
+    .describe('Optional filters to apply to the report'),
+  drillDownLevels: z
+    .array(
+      z.object({
+        field: z.string(),
+        entity: z.string().optional(),
+        navigationProperty: z.string().optional(),
+      })
+    )
+    .optional()
+    .describe('Drill-down levels configuration'),
+  exportFormats: z
+    .array(z.enum(['pdf', 'excel', 'csv', 'json', 'xml']))
+    .optional()
+    .describe('Export formats to enable'),
+  schedulingOptions: z
+    .object({
+      enabled: z.boolean(),
+      frequency: z.enum(['daily', 'weekly', 'monthly', 'quarterly']).optional(),
+      recipients: z.array(z.string()).optional(),
+    })
+    .optional()
+    .describe('Report scheduling configuration'),
+  visualizations: z
+    .array(
+      z.object({
+        type: z.enum(['bar', 'line', 'pie', 'scatter', 'area', 'table']),
+        title: z.string(),
+        xAxis: z.string(),
+        yAxis: z.string(),
+        groupBy: z.string().optional(),
+      })
+    )
+    .optional()
+    .describe('Chart visualizations for the report'),
 });
 
 export class UIReportBuilderTool implements MCPToolHandler {
-    private logger = new Logger('UiReportBuilderTool');
+  private logger = new Logger('UiReportBuilderTool');
 
   name = 'ui-report-builder';
-  description = 'Creates comprehensive drill-down reports with analytical capabilities and export options';
+  description =
+    'Creates comprehensive drill-down reports with analytical capabilities and export options';
   inputSchema = InputSchema;
 
   constructor(
@@ -85,7 +115,7 @@ export class UIReportBuilderTool implements MCPToolHandler {
         drillDownLevels: this.buildDrillDownLevels(args.drillDownLevels || []),
         exportFormats: args.exportFormats || ['pdf', 'excel', 'csv'],
         schedulingEnabled: args.schedulingOptions?.enabled || false,
-        visualizations: this.buildReportCharts(args.visualizations || [])
+        visualizations: this.buildReportCharts(args.visualizations || []),
       };
 
       // Generate the report UI
@@ -95,23 +125,22 @@ export class UIReportBuilderTool implements MCPToolHandler {
         content: [
           {
             type: 'text',
-            text: `Report builder created for ${args.entityType} with ${args.reportType} configuration. Features drill-down capabilities, multiple export formats, and analytical visualizations.`
+            text: `Report builder created for ${args.entityType} with ${args.reportType} configuration. Features drill-down capabilities, multiple export formats, and analytical visualizations.`,
           },
           {
             type: 'text',
-            text: reportHTML
-          }
-        ]
+            text: reportHTML,
+          },
+        ],
       };
-
     } catch (error) {
       return {
         content: [
           {
             type: 'text',
-            text: `Error creating report builder: ${error instanceof Error ? error.message : 'Unknown error'}`
-          }
-        ]
+            text: `Error creating report builder: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          },
+        ],
       };
     }
   }
@@ -121,7 +150,7 @@ export class UIReportBuilderTool implements MCPToolHandler {
       field: level.field,
       targetEntity: level.entity,
       navigationProperty: level.navigationProperty,
-      enabled: true
+      enabled: true,
     }));
   }
 
@@ -134,14 +163,15 @@ export class UIReportBuilderTool implements MCPToolHandler {
       groupBy: viz.groupBy,
       config: {
         responsive: true,
-        maintainAspectRatio: false
-      }
+        maintainAspectRatio: false,
+      },
     }));
   }
 
-  private async generateReportInterface(config: ReportConfig, entityMetadata: any): Promise<string> {
-    const reportId = `report_${Date.now()}`;
-
+  private async generateReportInterface(
+    config: ReportConfig,
+    _entityMetadata: any
+  ): Promise<string> {
     return `
 <!DOCTYPE html>
 <html lang="en">
@@ -566,12 +596,16 @@ export class UIReportBuilderTool implements MCPToolHandler {
 
             <div id="summary-tab" class="tab-content active">
                 <div class="metrics-grid">
-                    ${config.measures.map(measure => `
+                    ${config.measures
+                      .map(
+                        measure => `
                         <div class="metric-card">
                             <div class="metric-value" id="metric-${measure}">-</div>
                             <div class="metric-label">${measure}</div>
                         </div>
-                    `).join('')}
+                    `
+                      )
+                      .join('')}
                 </div>
 
                 <div class="chart-container">
@@ -585,9 +619,13 @@ export class UIReportBuilderTool implements MCPToolHandler {
                     <table class="data-table" id="dataTable">
                         <thead>
                             <tr>
-                                ${[...config.dimensions, ...config.measures].map(field => `
+                                ${[...config.dimensions, ...config.measures]
+                                  .map(
+                                    field => `
                                     <th onclick="sortTable('${field}')">${field} ↕️</th>
-                                `).join('')}
+                                `
+                                  )
+                                  .join('')}
                                 ${(config.drillDownLevels?.length || 0) > 0 ? '<th>Actions</th>' : ''}
                             </tr>
                         </thead>
@@ -601,12 +639,16 @@ export class UIReportBuilderTool implements MCPToolHandler {
             </div>
 
             <div id="charts-tab" class="tab-content">
-                ${(config.visualizations || []).map((chart, index) => `
+                ${(config.visualizations || [])
+                  .map(
+                    (chart, index) => `
                     <div class="chart-container">
                         <div class="chart-title">${chart.title}</div>
                         <canvas id="chart-${index}" width="400" height="300"></canvas>
                     </div>
-                `).join('')}
+                `
+                  )
+                  .join('')}
             </div>
 
             <div id="analytics-tab" class="tab-content">
@@ -631,11 +673,15 @@ export class UIReportBuilderTool implements MCPToolHandler {
         <div class="export-dialog">
             <h3>Export Report</h3>
             <div class="export-options">
-                ${(config.exportFormats || []).map(format => `
+                ${(config.exportFormats || [])
+                  .map(
+                    format => `
                     <div class="export-option" onclick="selectExportFormat('${format}')">
                         ${format.toUpperCase()}
                     </div>
-                `).join('')}
+                `
+                  )
+                  .join('')}
             </div>
             <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 20px;">
                 <button class="sap-button" onclick="hideExportModal()">Cancel</button>

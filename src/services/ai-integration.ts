@@ -350,19 +350,19 @@ Generate business-relevant insights from this SAP data.
     };
   }
 
-  private parseAnomalyDetectionResponse(aiResponse: any, entitySet: string): AnomalyReport[] {
+  private parseAnomalyDetectionResponse(_aiResponse: any, _entitySet: string): AnomalyReport[] {
     // Parse AI response into anomaly reports
     return [];
   }
 
-  private parseBusinessInsightsResponse(aiResponse: any): BusinessInsight[] {
+  private parseBusinessInsightsResponse(_aiResponse: any): BusinessInsight[] {
     // Parse AI response into business insights
     return [];
   }
 
   // Fallback methods when AI is disabled or fails
 
-  private createFallbackAnalysis(data: any[], analysisType: string): AnalysisResult {
+  private createFallbackAnalysis(data: any[], _analysisType: string): AnalysisResult {
     return {
       insights: this.createBasicInsights(data, 'fallback'),
       recommendations: this.createBasicRecommendations(),

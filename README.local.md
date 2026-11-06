@@ -46,6 +46,12 @@ MCP-Clients auf demselben Rechner verwenden **Streamable HTTP** und die URL `htt
 - Die optionale `config/odata-equivalences.s4w.example.json` enthält ausschließlich die auf S4W/100 bestätigte V2/V4-Lesepräferenz. Für dieses Ziel kann die zugehörige Zeile in `.env` aktiviert werden. Die Regel ist keine Gleichwertigkeitsbestätigung für andere Systeme.
 - Falls SAP nur Browser-SSO erlaubt und keine geeignete direkte Anmeldung verfügbar ist, reicht dieser Schnellstart nicht aus. Er führt keinen automatischen Browser-SSO-Login durch.
 
+## Codequalität
+
+`npm run lint:check` prüft Servercode, Skripte und Tests ohne Änderungen. `npm run lint` führt zusätzlich die verfügbaren automatischen Korrekturen aus. Beide Befehle verwenden ausschließlich `eslint.config.ts`.
+
+Die Konfiguration unterscheidet Node.js, CommonJS, Browsercode und Jest-Tests. Bestehende `any`-Typen bleiben als Warnungen sichtbar; die neuen OData-Hilfsmodule und die Discovery werden strenger geprüft. Andere Lint-Fehler müssen vor einem Commit behoben werden. Der Commit-Hook prüft auch `.mjs`- und `.cjs`-Dateien und formatiert die ausgewählten Dateien mit Prettier.
+
 ## Was absichtlich nicht im Repository liegt
 
 Die echte `.env`, Passwörter, Zertifikate, SAP-Datenexporte, Protokolle, `node_modules/` und `dist/` bleiben durch Git-Ignore-Regeln ausgeschlossen. Nach dem Clone werden Abhängigkeiten installiert und Build-Ausgaben neu erzeugt. VPN und Zertifikatsvertrauen müssen auf dem jeweiligen Rechner eingerichtet sein.

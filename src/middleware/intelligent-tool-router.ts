@@ -145,7 +145,7 @@ export class IntelligentToolRouter {
     routingResult: RoutingResult,
     includeDiscovery: boolean = true
   ): string[] {
-    const _config = this.workflowConfig.loadConfig();
+    this.workflowConfig.loadConfig();
 
     // Add discovery phase if needed
     const discoveryPhase = includeDiscovery

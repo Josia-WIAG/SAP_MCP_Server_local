@@ -3,130 +3,203 @@
  * Creates visual workflow processes with step-by-step forms and approvals
  */
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { SAPClient } from "../../services/sap-client.js";
-import { Logger } from "../../utils/logger.js";
-import { UIComponentLibrary } from "../../ui/components/ui-component-library.js";
-import { IntelligentToolRouter } from "../../middleware/intelligent-tool-router.js";
-import { SecureErrorHandler } from "../../utils/secure-error-handler.js";
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { SAPClient } from '../../services/sap-client.js';
+import { Logger } from '../../utils/logger.js';
+import { UIComponentLibrary } from '../../ui/components/ui-component-library.js';
+import { IntelligentToolRouter } from '../../middleware/intelligent-tool-router.js';
+import { SecureErrorHandler } from '../../utils/secure-error-handler.js';
 import {
-    WorkflowConfig,
-    WorkflowStep,
-    WorkflowAction,
-    WorkflowTransition,
-    TransitionRules,
-    UIRenderResult
-} from "../../ui/types/ui-types.js";
-import { z } from "zod";
+  WorkflowConfig,
+  WorkflowStep,
+  WorkflowAction,
+  WorkflowTransition,
+  TransitionRules,
+  UIRenderResult,
+} from '../../ui/types/ui-types.js';
+import { z } from 'zod';
 
 const UIWorkflowBuilderSchema = {
-    workflowType: z.string().describe("Type of workflow (e.g., 'approval', 'onboarding', 'order-processing')"),
-    title: z.string().describe("Workflow title"),
-    description: z.string().optional().describe("Workflow description"),
-    steps: z.array(z.object({
-        id: z.string().describe("Unique step identifier"),
-        name: z.string().describe("Step display name"),
-        description: z.string().optional().describe("Step description"),
-        component: z.enum(['form', 'approval', 'notification', 'decision', 'data-entry', 'review', 'custom']).describe("Step component type"),
-        config: z.object({
-            entityType: z.string().optional().describe("SAP entity type for data operations"),
-            formFields: z.array(z.object({
-                name: z.string(),
-                label: z.string(),
-                type: z.string(),
-                required: z.boolean().optional(),
-                validation: z.record(z.any()).optional()
-            })).optional().describe("Form fields for form components"),
-            approvers: z.array(z.object({
-                role: z.string(),
-                required: z.boolean().optional(),
-                escalationTime: z.number().optional()
-            })).optional().describe("Approvers for approval components"),
-            conditions: z.array(z.object({
-                field: z.string(),
-                operator: z.enum(['equals', 'not_equals', 'greater_than', 'less_than', 'contains']),
-                value: z.any()
-            })).optional().describe("Conditions for decision components"),
-            template: z.string().optional().describe("Custom template for notifications"),
-            dataSource: z.object({
+  workflowType: z
+    .string()
+    .describe("Type of workflow (e.g., 'approval', 'onboarding', 'order-processing')"),
+  title: z.string().describe('Workflow title'),
+  description: z.string().optional().describe('Workflow description'),
+  steps: z
+    .array(
+      z.object({
+        id: z.string().describe('Unique step identifier'),
+        name: z.string().describe('Step display name'),
+        description: z.string().optional().describe('Step description'),
+        component: z
+          .enum(['form', 'approval', 'notification', 'decision', 'data-entry', 'review', 'custom'])
+          .describe('Step component type'),
+        config: z
+          .object({
+            entityType: z.string().optional().describe('SAP entity type for data operations'),
+            formFields: z
+              .array(
+                z.object({
+                  name: z.string(),
+                  label: z.string(),
+                  type: z.string(),
+                  required: z.boolean().optional(),
+                  validation: z.record(z.any()).optional(),
+                })
+              )
+              .optional()
+              .describe('Form fields for form components'),
+            approvers: z
+              .array(
+                z.object({
+                  role: z.string(),
+                  required: z.boolean().optional(),
+                  escalationTime: z.number().optional(),
+                })
+              )
+              .optional()
+              .describe('Approvers for approval components'),
+            conditions: z
+              .array(
+                z.object({
+                  field: z.string(),
+                  operator: z.enum([
+                    'equals',
+                    'not_equals',
+                    'greater_than',
+                    'less_than',
+                    'contains',
+                  ]),
+                  value: z.any(),
+                })
+              )
+              .optional()
+              .describe('Conditions for decision components'),
+            template: z.string().optional().describe('Custom template for notifications'),
+            dataSource: z
+              .object({
                 entitySet: z.string().optional(),
-                query: z.record(z.any()).optional()
-            }).optional().describe("Data source configuration")
-        }).optional().describe("Step-specific configuration"),
-        validators: z.array(z.object({
-            type: z.enum(['required', 'format', 'business', 'approval']),
-            config: z.record(z.any()).optional()
-        })).optional().describe("Step validation rules"),
-        actions: z.array(z.object({
-            type: z.enum(['validate', 'save', 'execute', 'navigate', 'notify', 'approve', 'reject']),
-            target: z.string().optional(),
-            condition: z.string().optional(),
-            config: z.record(z.any()).optional()
-        })).optional().describe("Step actions"),
-        timeout: z.number().optional().describe("Step timeout in seconds"),
-        parallel: z.boolean().optional().describe("Allow parallel execution")
-    })).describe("Workflow steps"),
-    transitions: z.record(z.record(z.string())).optional().describe("Step transition rules"),
-    roles: z.array(z.object({
+                query: z.record(z.any()).optional(),
+              })
+              .optional()
+              .describe('Data source configuration'),
+          })
+          .optional()
+          .describe('Step-specific configuration'),
+        validators: z
+          .array(
+            z.object({
+              type: z.enum(['required', 'format', 'business', 'approval']),
+              config: z.record(z.any()).optional(),
+            })
+          )
+          .optional()
+          .describe('Step validation rules'),
+        actions: z
+          .array(
+            z.object({
+              type: z.enum([
+                'validate',
+                'save',
+                'execute',
+                'navigate',
+                'notify',
+                'approve',
+                'reject',
+              ]),
+              target: z.string().optional(),
+              condition: z.string().optional(),
+              config: z.record(z.any()).optional(),
+            })
+          )
+          .optional()
+          .describe('Step actions'),
+        timeout: z.number().optional().describe('Step timeout in seconds'),
+        parallel: z.boolean().optional().describe('Allow parallel execution'),
+      })
+    )
+    .describe('Workflow steps'),
+  transitions: z.record(z.record(z.string())).optional().describe('Step transition rules'),
+  roles: z
+    .array(
+      z.object({
         id: z.string(),
         name: z.string(),
         permissions: z.array(z.string()),
-        steps: z.array(z.string()).optional().describe("Steps this role can access")
-    })).optional().describe("Workflow roles and permissions"),
-    persistence: z.enum(['localStorage', 'sessionStorage', 'server', 'sap']).optional().describe("Data persistence method"),
-    notifications: z.object({
-        email: z.boolean().optional(),
-        sms: z.boolean().optional(),
-        push: z.boolean().optional(),
-        sapInbox: z.boolean().optional()
-    }).optional().describe("Notification settings"),
-    escalation: z.object({
-        enabled: z.boolean(),
-        timeouts: z.record(z.number()).optional(),
-        escalationChain: z.array(z.string()).optional()
-    }).optional().describe("Escalation configuration"),
-    analytics: z.object({
-        trackStepTime: z.boolean().optional(),
-        trackUserActions: z.boolean().optional(),
-        generateReports: z.boolean().optional()
-    }).optional().describe("Analytics configuration"),
-    integration: z.object({
-        sapWorkflowService: z.boolean().optional(),
-        externalApi: z.string().optional(),
-        webhooks: z.array(z.object({
+        steps: z.array(z.string()).optional().describe('Steps this role can access'),
+      })
+    )
+    .optional()
+    .describe('Workflow roles and permissions'),
+  persistence: z
+    .enum(['localStorage', 'sessionStorage', 'server', 'sap'])
+    .optional()
+    .describe('Data persistence method'),
+  notifications: z
+    .object({
+      email: z.boolean().optional(),
+      sms: z.boolean().optional(),
+      push: z.boolean().optional(),
+      sapInbox: z.boolean().optional(),
+    })
+    .optional()
+    .describe('Notification settings'),
+  escalation: z
+    .object({
+      enabled: z.boolean(),
+      timeouts: z.record(z.number()).optional(),
+      escalationChain: z.array(z.string()).optional(),
+    })
+    .optional()
+    .describe('Escalation configuration'),
+  analytics: z
+    .object({
+      trackStepTime: z.boolean().optional(),
+      trackUserActions: z.boolean().optional(),
+      generateReports: z.boolean().optional(),
+    })
+    .optional()
+    .describe('Analytics configuration'),
+  integration: z
+    .object({
+      sapWorkflowService: z.boolean().optional(),
+      externalApi: z.string().optional(),
+      webhooks: z
+        .array(
+          z.object({
             event: z.string(),
-            url: z.string()
-        })).optional()
-    }).optional().describe("External system integration")
+            url: z.string(),
+          })
+        )
+        .optional(),
+    })
+    .optional()
+    .describe('External system integration'),
 };
 
 export class UIWorkflowBuilderTool {
-    private mcpServer: McpServer;
-    private sapClient: SAPClient;
-    private logger: Logger;
-    private componentLibrary: UIComponentLibrary;
-    private intelligentRouter: IntelligentToolRouter;
-    private errorHandler: SecureErrorHandler;
+  private mcpServer: McpServer;
+  private sapClient: SAPClient;
+  private logger: Logger;
+  private componentLibrary: UIComponentLibrary;
+  private intelligentRouter: IntelligentToolRouter;
+  private errorHandler: SecureErrorHandler;
 
-    constructor(
-        mcpServer: McpServer,
-        sapClient: SAPClient,
-        logger: Logger
-    ) {
-        this.mcpServer = mcpServer;
-        this.sapClient = sapClient;
-        this.logger = logger;
-        this.componentLibrary = new UIComponentLibrary();
-        this.intelligentRouter = new IntelligentToolRouter();
-        this.errorHandler = new SecureErrorHandler(logger);
-    }
+  constructor(mcpServer: McpServer, sapClient: SAPClient, logger: Logger) {
+    this.mcpServer = mcpServer;
+    this.sapClient = sapClient;
+    this.logger = logger;
+    this.componentLibrary = new UIComponentLibrary();
+    this.intelligentRouter = new IntelligentToolRouter();
+    this.errorHandler = new SecureErrorHandler(logger);
+  }
 
-    public async register(): Promise<void> {
-        this.mcpServer.registerTool(
-            "ui-workflow-builder",
-            {
-                title: "UI Workflow Builder",
-                description: `Create visual workflow processes with step-by-step forms and approvals.
+  public async register(): Promise<void> {
+    this.mcpServer.registerTool(
+      'ui-workflow-builder',
+      {
+        title: 'UI Workflow Builder',
+        description: `Create visual workflow processes with step-by-step forms and approvals.
 
 Features:
 - Visual workflow designer with drag-and-drop interface
@@ -163,335 +236,352 @@ Examples:
 - Purchase approval: {"workflowType": "approval", "steps": [...]}
 - Employee onboarding: {"workflowType": "onboarding", "title": "New Employee Setup"}
 - Order processing: {"workflowType": "order-processing", "integration": {...}}`,
-                inputSchema: UIWorkflowBuilderSchema
-            },
-            async (args: Record<string, unknown>) => {
-                return await this.handleWorkflowBuilding(args);
-            }
-        );
+        inputSchema: UIWorkflowBuilderSchema,
+      },
+      async (args: Record<string, unknown>) => {
+        return await this.handleWorkflowBuilding(args);
+      }
+    );
 
-        this.logger.info("✅ UI Workflow Builder tool registered successfully");
-    }
+    this.logger.info('✅ UI Workflow Builder tool registered successfully');
+  }
 
-    private async handleWorkflowBuilding(args: unknown): Promise<any> {
-        try {
-            // Validate input parameters
-            const params = z.object(UIWorkflowBuilderSchema).parse(args);
+  private async handleWorkflowBuilding(args: unknown): Promise<any> {
+    try {
+      // Validate input parameters
+      const params = z.object(UIWorkflowBuilderSchema).parse(args);
 
-            this.logger.info(`🔄 Building workflow: ${params.title} (${params.workflowType}) with ${params.steps.length} steps`);
+      this.logger.info(
+        `🔄 Building workflow: ${params.title} (${params.workflowType}) with ${params.steps.length} steps`
+      );
 
-            // Check authentication and authorization
-            const authCheck = await this.checkUIAccess('ui.workflows');
-            if (!authCheck.hasAccess) {
-                return {
-                    content: [{
-                        type: "text",
-                        text: `❌ Authorization denied: ${authCheck.reason || 'Access denied for UI workflow building'}\n\nRequired scope: ui.workflows`
-                    }]
-                };
-            }
-
-            // Step 1: Validate workflow structure
-            const validationResult = await this.validateWorkflowStructure(params);
-            if (!validationResult.valid) {
-                return {
-                    content: [{
-                        type: "text",
-                        text: `❌ Workflow validation failed:\n${validationResult.errors.join('\n')}`
-                    }]
-                };
-            }
-
-            // Step 2: Prepare workflow steps with enhanced configurations
-            const enhancedSteps = await this.enhanceWorkflowSteps(params.steps);
-
-            // Step 3: Create transition rules
-            const transitionRules = this.createTransitionRules(enhancedSteps, params.transitions);
-
-            // Step 4: Create workflow configuration
-            const workflowConfig: WorkflowConfig = {
-                workflowType: params.workflowType,
-                steps: enhancedSteps,
-                transitions: transitionRules,
-                persistence: params.persistence || 'localStorage'
-            };
-
-            // Step 5: Generate workflow UI
-            const workflowResult = await this.componentLibrary.generateWorkflowBuilder(workflowConfig);
-
-            // Step 6: Add SAP-specific enhancements
-            const enhancedResult = await this.enhanceWorkflowResult(workflowResult, params);
-
-            // Step 7: Prepare response
-            const response = this.createWorkflowResponse(enhancedResult, params, enhancedSteps);
-
-            this.logger.info(`✅ Workflow '${params.title}' built successfully`);
-
-            return {
-                content: [
-                    {
-                        type: "text",
-                        text: `# ${params.title}\n\n` +
-                              `${params.description || `Visual ${params.workflowType} workflow with step-by-step process`}\n\n` +
-                              `## Workflow Overview:\n` +
-                              `- Type: ${params.workflowType}\n` +
-                              `- Steps: ${params.steps.length}\n` +
-                              `- Roles: ${params.roles?.length || 0}\n` +
-                              `- Persistence: ${params.persistence || 'localStorage'}\n` +
-                              `- Notifications: ${this.getNotificationSummary(params.notifications)}\n` +
-                              `- Escalation: ${params.escalation?.enabled ? '✅' : '❌'}\n\n` +
-                              `## Workflow Steps:\n` +
-                              params.steps.map((step, index) =>
-                                  `${index + 1}. **${step.name}** (${step.component})\n   ${step.description || 'No description'}`
-                              ).join('\n') + '\n\n' +
-                              `## Features:\n` +
-                              `- Visual Progress Indicator: ✅\n` +
-                              `- Role-based Access Control: ${params.roles?.length ? '✅' : '❌'}\n` +
-                              `- Conditional Branching: ${enhancedSteps.some(s => s.transitions) ? '✅' : '❌'}\n` +
-                              `- Integration: ${params.integration ? Object.keys(params.integration).join(', ') : 'None'}\n` +
-                              `- Analytics: ${params.analytics?.trackStepTime ? '✅' : '❌'}\n\n` +
-                              `Start the workflow by clicking the 'Begin Process' button in the generated interface.`
-                    },
-                    {
-                        type: "resource",
-                        data: response,
-                        mimeType: "application/json"
-                    }
-                ]
-            };
-
-        } catch (error) {
-            this.logger.error(`❌ Failed to build workflow`, error as Error);
-            return {
-                content: [{
-                    type: "text",
-                    text: `❌ Failed to build workflow: ${(error as Error).message}`
-                }]
-            };
-        }
-    }
-
-    /**
-     * Validate workflow structure
-     */
-    private async validateWorkflowStructure(params: any): Promise<{ valid: boolean; errors: string[] }> {
-        const errors: string[] = [];
-
-        // Check if workflow has at least one step
-        if (!params.steps || params.steps.length === 0) {
-            errors.push("Workflow must have at least one step");
-        }
-
-        // Validate step IDs are unique
-        const stepIds = new Set();
-        params.steps?.forEach((step: any, index: number) => {
-            if (stepIds.has(step.id)) {
-                errors.push(`Duplicate step ID: ${step.id}`);
-            }
-            stepIds.add(step.id);
-        });
-
-        // Validate transition references
-        if (params.transitions) {
-            Object.entries(params.transitions).forEach(([fromStep, transitions]) => {
-                if (!stepIds.has(fromStep)) {
-                    errors.push(`Transition references unknown step: ${fromStep}`);
-                }
-                Object.values(transitions as any).forEach((toStep: any) => {
-                    if (toStep !== 'end' && !stepIds.has(toStep)) {
-                        errors.push(`Transition references unknown step: ${toStep}`);
-                    }
-                });
-            });
-        }
-
-        // Validate role permissions
-        if (params.roles) {
-            params.roles.forEach((role: any) => {
-                if (role.steps) {
-                    role.steps.forEach((stepId: string) => {
-                        if (!stepIds.has(stepId)) {
-                            errors.push(`Role ${role.id} references unknown step: ${stepId}`);
-                        }
-                    });
-                }
-            });
-        }
-
-        return { valid: errors.length === 0, errors };
-    }
-
-    /**
-     * Enhance workflow steps with additional configurations
-     */
-    private async enhanceWorkflowSteps(steps: any[]): Promise<WorkflowStep[]> {
-        const enhancedSteps: WorkflowStep[] = [];
-
-        for (const step of steps) {
-            const enhancedStep: WorkflowStep = {
-                id: step.id,
-                name: step.name,
-                component: step.component,
-                validators: step.validators || [],
-                actions: await this.createStepActions(step),
-                transitions: await this.createStepTransitions(step)
-            };
-
-            enhancedSteps.push(enhancedStep);
-        }
-
-        return enhancedSteps;
-    }
-
-    /**
-     * Create step actions based on component type
-     */
-    private async createStepActions(step: any): Promise<WorkflowAction[]> {
-        const actions: WorkflowAction[] = [];
-
-        switch (step.component) {
-            case 'form':
-                actions.push(
-                    { type: 'validate', target: 'form-data' },
-                    { type: 'save', target: 'workflow-state' },
-                    { type: 'navigate', target: 'next-step' }
-                );
-                break;
-
-            case 'approval':
-                actions.push(
-                    { type: 'approve', target: 'approval-decision' },
-                    { type: 'reject', target: 'rejection-reason' },
-                    { type: 'notify', target: 'approval-result' }
-                );
-                break;
-
-            case 'notification':
-                actions.push(
-                    { type: 'notify', target: 'recipients' },
-                    { type: 'navigate', target: 'next-step' }
-                );
-                break;
-
-            case 'decision':
-                actions.push(
-                    { type: 'validate', target: 'decision-conditions' },
-                    { type: 'navigate', target: 'conditional-step' }
-                );
-                break;
-
-            case 'data-entry':
-                actions.push(
-                    { type: 'validate', target: 'entity-data' },
-                    { type: 'execute', target: 'sap-operation' },
-                    { type: 'save', target: 'operation-result' }
-                );
-                break;
-
-            default:
-                actions.push(
-                    { type: 'validate', target: 'step-data' },
-                    { type: 'navigate', target: 'next-step' }
-                );
-        }
-
-        // Add custom actions from step configuration
-        if (step.actions) {
-            actions.push(...step.actions);
-        }
-
-        return actions;
-    }
-
-    /**
-     * Create step transitions
-     */
-    private async createStepTransitions(step: any): Promise<WorkflowTransition[]> {
-        const transitions: WorkflowTransition[] = [];
-
-        // Default transitions based on component type
-        switch (step.component) {
-            case 'approval':
-                transitions.push(
-                    { condition: 'approved', target: 'next-step' },
-                    { condition: 'rejected', target: 'rejection-step' },
-                    { condition: 'timeout', target: 'escalation-step' }
-                );
-                break;
-
-            case 'decision':
-                if (step.config?.conditions) {
-                    step.config.conditions.forEach((condition: any, index: number) => {
-                        transitions.push({
-                            condition: `condition_${index}`,
-                            target: condition.target || 'next-step'
-                        });
-                    });
-                }
-                break;
-
-            default:
-                transitions.push(
-                    { condition: 'success', target: 'next-step' },
-                    { condition: 'error', target: 'error-step' }
-                );
-        }
-
-        return transitions;
-    }
-
-    /**
-     * Create transition rules for the entire workflow
-     */
-    private createTransitionRules(steps: WorkflowStep[], customTransitions?: any): TransitionRules {
-        const rules: TransitionRules = {};
-
-        // Create default linear transitions
-        steps.forEach((step, index) => {
-            const nextStep = index < steps.length - 1 ? steps[index + 1].id : 'end';
-
-            rules[step.id] = {
-                success: nextStep,
-                next: nextStep,
-                error: 'error',
-                timeout: 'timeout'
-            };
-        });
-
-        // Apply custom transitions
-        if (customTransitions) {
-            Object.entries(customTransitions).forEach(([stepId, transitions]) => {
-                if (rules[stepId]) {
-                    rules[stepId] = { ...rules[stepId], ...transitions as any };
-                }
-            });
-        }
-
-        return rules;
-    }
-
-    /**
-     * Enhance workflow result with SAP-specific functionality
-     */
-    private async enhanceWorkflowResult(workflowResult: UIRenderResult, params: any): Promise<UIRenderResult> {
-        // Add SAP Workflow CSS
-        const sapCSS = this.generateSAPWorkflowCSS();
-
-        // Add SAP Workflow JavaScript
-        const sapJS = this.generateSAPWorkflowJS(params);
-
+      // Check authentication and authorization
+      const authCheck = await this.checkUIAccess('ui.workflows');
+      if (!authCheck.hasAccess) {
         return {
-            ...workflowResult,
-            css: (workflowResult.css || '') + sapCSS,
-            javascript: (workflowResult.javascript || '') + sapJS
+          content: [
+            {
+              type: 'text',
+              text: `❌ Authorization denied: ${authCheck.reason || 'Access denied for UI workflow building'}\n\nRequired scope: ui.workflows`,
+            },
+          ],
         };
+      }
+
+      // Step 1: Validate workflow structure
+      const validationResult = await this.validateWorkflowStructure(params);
+      if (!validationResult.valid) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: `❌ Workflow validation failed:\n${validationResult.errors.join('\n')}`,
+            },
+          ],
+        };
+      }
+
+      // Step 2: Prepare workflow steps with enhanced configurations
+      const enhancedSteps = await this.enhanceWorkflowSteps(params.steps);
+
+      // Step 3: Create transition rules
+      const transitionRules = this.createTransitionRules(enhancedSteps, params.transitions);
+
+      // Step 4: Create workflow configuration
+      const workflowConfig: WorkflowConfig = {
+        workflowType: params.workflowType,
+        steps: enhancedSteps,
+        transitions: transitionRules,
+        persistence: params.persistence || 'localStorage',
+      };
+
+      // Step 5: Generate workflow UI
+      const workflowResult = await this.componentLibrary.generateWorkflowBuilder(workflowConfig);
+
+      // Step 6: Add SAP-specific enhancements
+      const enhancedResult = await this.enhanceWorkflowResult(workflowResult, params);
+
+      // Step 7: Prepare response
+      const response = this.createWorkflowResponse(enhancedResult, params, enhancedSteps);
+
+      this.logger.info(`✅ Workflow '${params.title}' built successfully`);
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text:
+              `# ${params.title}\n\n` +
+              `${params.description || `Visual ${params.workflowType} workflow with step-by-step process`}\n\n` +
+              `## Workflow Overview:\n` +
+              `- Type: ${params.workflowType}\n` +
+              `- Steps: ${params.steps.length}\n` +
+              `- Roles: ${params.roles?.length || 0}\n` +
+              `- Persistence: ${params.persistence || 'localStorage'}\n` +
+              `- Notifications: ${this.getNotificationSummary(params.notifications)}\n` +
+              `- Escalation: ${params.escalation?.enabled ? '✅' : '❌'}\n\n` +
+              `## Workflow Steps:\n` +
+              params.steps
+                .map(
+                  (step, index) =>
+                    `${index + 1}. **${step.name}** (${step.component})\n   ${step.description || 'No description'}`
+                )
+                .join('\n') +
+              '\n\n' +
+              `## Features:\n` +
+              `- Visual Progress Indicator: ✅\n` +
+              `- Role-based Access Control: ${params.roles?.length ? '✅' : '❌'}\n` +
+              `- Conditional Branching: ${enhancedSteps.some(s => s.transitions) ? '✅' : '❌'}\n` +
+              `- Integration: ${params.integration ? Object.keys(params.integration).join(', ') : 'None'}\n` +
+              `- Analytics: ${params.analytics?.trackStepTime ? '✅' : '❌'}\n\n` +
+              `Start the workflow by clicking the 'Begin Process' button in the generated interface.`,
+          },
+          {
+            type: 'resource',
+            data: response,
+            mimeType: 'application/json',
+          },
+        ],
+      };
+    } catch (error) {
+      this.logger.error(`❌ Failed to build workflow`, error as Error);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `❌ Failed to build workflow: ${(error as Error).message}`,
+          },
+        ],
+      };
+    }
+  }
+
+  /**
+   * Validate workflow structure
+   */
+  private async validateWorkflowStructure(
+    params: any
+  ): Promise<{ valid: boolean; errors: string[] }> {
+    const errors: string[] = [];
+
+    // Check if workflow has at least one step
+    if (!params.steps || params.steps.length === 0) {
+      errors.push('Workflow must have at least one step');
     }
 
-    /**
-     * Generate SAP-specific CSS for workflow
-     */
-    private generateSAPWorkflowCSS(): string {
-        return `
+    // Validate step IDs are unique
+    const stepIds = new Set();
+    params.steps?.forEach((step: any, _index: number) => {
+      if (stepIds.has(step.id)) {
+        errors.push(`Duplicate step ID: ${step.id}`);
+      }
+      stepIds.add(step.id);
+    });
+
+    // Validate transition references
+    if (params.transitions) {
+      Object.entries(params.transitions).forEach(([fromStep, transitions]) => {
+        if (!stepIds.has(fromStep)) {
+          errors.push(`Transition references unknown step: ${fromStep}`);
+        }
+        Object.values(transitions as any).forEach((toStep: any) => {
+          if (toStep !== 'end' && !stepIds.has(toStep)) {
+            errors.push(`Transition references unknown step: ${toStep}`);
+          }
+        });
+      });
+    }
+
+    // Validate role permissions
+    if (params.roles) {
+      params.roles.forEach((role: any) => {
+        if (role.steps) {
+          role.steps.forEach((stepId: string) => {
+            if (!stepIds.has(stepId)) {
+              errors.push(`Role ${role.id} references unknown step: ${stepId}`);
+            }
+          });
+        }
+      });
+    }
+
+    return { valid: errors.length === 0, errors };
+  }
+
+  /**
+   * Enhance workflow steps with additional configurations
+   */
+  private async enhanceWorkflowSteps(steps: any[]): Promise<WorkflowStep[]> {
+    const enhancedSteps: WorkflowStep[] = [];
+
+    for (const step of steps) {
+      const enhancedStep: WorkflowStep = {
+        id: step.id,
+        name: step.name,
+        component: step.component,
+        validators: step.validators || [],
+        actions: await this.createStepActions(step),
+        transitions: await this.createStepTransitions(step),
+      };
+
+      enhancedSteps.push(enhancedStep);
+    }
+
+    return enhancedSteps;
+  }
+
+  /**
+   * Create step actions based on component type
+   */
+  private async createStepActions(step: any): Promise<WorkflowAction[]> {
+    const actions: WorkflowAction[] = [];
+
+    switch (step.component) {
+      case 'form':
+        actions.push(
+          { type: 'validate', target: 'form-data' },
+          { type: 'save', target: 'workflow-state' },
+          { type: 'navigate', target: 'next-step' }
+        );
+        break;
+
+      case 'approval':
+        actions.push(
+          { type: 'approve', target: 'approval-decision' },
+          { type: 'reject', target: 'rejection-reason' },
+          { type: 'notify', target: 'approval-result' }
+        );
+        break;
+
+      case 'notification':
+        actions.push(
+          { type: 'notify', target: 'recipients' },
+          { type: 'navigate', target: 'next-step' }
+        );
+        break;
+
+      case 'decision':
+        actions.push(
+          { type: 'validate', target: 'decision-conditions' },
+          { type: 'navigate', target: 'conditional-step' }
+        );
+        break;
+
+      case 'data-entry':
+        actions.push(
+          { type: 'validate', target: 'entity-data' },
+          { type: 'execute', target: 'sap-operation' },
+          { type: 'save', target: 'operation-result' }
+        );
+        break;
+
+      default:
+        actions.push(
+          { type: 'validate', target: 'step-data' },
+          { type: 'navigate', target: 'next-step' }
+        );
+    }
+
+    // Add custom actions from step configuration
+    if (step.actions) {
+      actions.push(...step.actions);
+    }
+
+    return actions;
+  }
+
+  /**
+   * Create step transitions
+   */
+  private async createStepTransitions(step: any): Promise<WorkflowTransition[]> {
+    const transitions: WorkflowTransition[] = [];
+
+    // Default transitions based on component type
+    switch (step.component) {
+      case 'approval':
+        transitions.push(
+          { condition: 'approved', target: 'next-step' },
+          { condition: 'rejected', target: 'rejection-step' },
+          { condition: 'timeout', target: 'escalation-step' }
+        );
+        break;
+
+      case 'decision':
+        if (step.config?.conditions) {
+          step.config.conditions.forEach((condition: any, index: number) => {
+            transitions.push({
+              condition: `condition_${index}`,
+              target: condition.target || 'next-step',
+            });
+          });
+        }
+        break;
+
+      default:
+        transitions.push(
+          { condition: 'success', target: 'next-step' },
+          { condition: 'error', target: 'error-step' }
+        );
+    }
+
+    return transitions;
+  }
+
+  /**
+   * Create transition rules for the entire workflow
+   */
+  private createTransitionRules(steps: WorkflowStep[], customTransitions?: any): TransitionRules {
+    const rules: TransitionRules = {};
+
+    // Create default linear transitions
+    steps.forEach((step, index) => {
+      const nextStep = index < steps.length - 1 ? steps[index + 1].id : 'end';
+
+      rules[step.id] = {
+        success: nextStep,
+        next: nextStep,
+        error: 'error',
+        timeout: 'timeout',
+      };
+    });
+
+    // Apply custom transitions
+    if (customTransitions) {
+      Object.entries(customTransitions).forEach(([stepId, transitions]) => {
+        if (rules[stepId]) {
+          rules[stepId] = { ...rules[stepId], ...(transitions as any) };
+        }
+      });
+    }
+
+    return rules;
+  }
+
+  /**
+   * Enhance workflow result with SAP-specific functionality
+   */
+  private async enhanceWorkflowResult(
+    workflowResult: UIRenderResult,
+    params: any
+  ): Promise<UIRenderResult> {
+    // Add SAP Workflow CSS
+    const sapCSS = this.generateSAPWorkflowCSS();
+
+    // Add SAP Workflow JavaScript
+    const sapJS = this.generateSAPWorkflowJS(params);
+
+    return {
+      ...workflowResult,
+      css: (workflowResult.css || '') + sapCSS,
+      javascript: (workflowResult.javascript || '') + sapJS,
+    };
+  }
+
+  /**
+   * Generate SAP-specific CSS for workflow
+   */
+  private generateSAPWorkflowCSS(): string {
+    return `
             /* SAP Workflow Builder Styles */
             .sap-workflow-container {
                 background: #f5f6fa;
@@ -926,13 +1016,13 @@ Examples:
                 100% { transform: rotate(360deg); }
             }
         `;
-    }
+  }
 
-    /**
-     * Generate SAP-specific JavaScript for workflow
-     */
-    private generateSAPWorkflowJS(params: any): string {
-        return `
+  /**
+   * Generate SAP-specific JavaScript for workflow
+   */
+  private generateSAPWorkflowJS(params: any): string {
+    return `
             // SAP Workflow Engine
             class SAPWorkflowEngine {
                 constructor(config) {
@@ -1534,62 +1624,68 @@ Examples:
                 window.sapWorkflow = new SAPWorkflowEngine(workflowConfig);
             });
         `;
-    }
+  }
 
-    /**
-     * Get notification summary for response
-     */
-    private getNotificationSummary(notifications?: any): string {
-        if (!notifications) return 'None';
+  /**
+   * Get notification summary for response
+   */
+  private getNotificationSummary(notifications?: any): string {
+    if (!notifications) return 'None';
 
-        const enabled = Object.entries(notifications)
-            .filter(([_, enabled]) => enabled)
-            .map(([type, _]) => type);
+    const enabled = Object.entries(notifications)
+      .filter(([_, enabled]) => enabled)
+      .map(([type, _]) => type);
 
-        return enabled.length > 0 ? enabled.join(', ') : 'None';
-    }
+    return enabled.length > 0 ? enabled.join(', ') : 'None';
+  }
 
-    /**
-     * Create workflow response object
-     */
-    private createWorkflowResponse(workflowResult: UIRenderResult, params: any, steps: WorkflowStep[]): any {
-        return {
-            workflowId: `sap-workflow-${params.workflowType}-${Date.now()}`,
-            title: params.title,
-            description: params.description,
-            workflowType: params.workflowType,
-            steps: steps,
-            roles: params.roles,
-            persistence: params.persistence,
-            notifications: params.notifications,
-            escalation: params.escalation,
-            analytics: params.analytics,
-            integration: params.integration,
-            html: workflowResult.html,
-            css: workflowResult.css,
-            javascript: workflowResult.javascript,
-            metadata: {
-                generated: new Date().toISOString(),
-                version: '1.0.0',
-                toolName: 'ui-workflow-builder',
-                stepCount: steps.length,
-                features: {
-                    progressTracking: true,
-                    stateManagement: true,
-                    analytics: !!params.analytics?.trackUserActions,
-                    escalation: !!params.escalation?.enabled,
-                    integration: !!params.integration
-                }
-            }
-        };
-    }
+  /**
+   * Create workflow response object
+   */
+  private createWorkflowResponse(
+    workflowResult: UIRenderResult,
+    params: any,
+    steps: WorkflowStep[]
+  ): any {
+    return {
+      workflowId: `sap-workflow-${params.workflowType}-${Date.now()}`,
+      title: params.title,
+      description: params.description,
+      workflowType: params.workflowType,
+      steps: steps,
+      roles: params.roles,
+      persistence: params.persistence,
+      notifications: params.notifications,
+      escalation: params.escalation,
+      analytics: params.analytics,
+      integration: params.integration,
+      html: workflowResult.html,
+      css: workflowResult.css,
+      javascript: workflowResult.javascript,
+      metadata: {
+        generated: new Date().toISOString(),
+        version: '1.0.0',
+        toolName: 'ui-workflow-builder',
+        stepCount: steps.length,
+        features: {
+          progressTracking: true,
+          stateManagement: true,
+          analytics: !!params.analytics?.trackUserActions,
+          escalation: !!params.escalation?.enabled,
+          integration: !!params.integration,
+        },
+      },
+    };
+  }
 
-    /**
-     * Check UI access permissions
-     */
-    private async checkUIAccess(requiredScope: string): Promise<{ hasAccess: boolean; reason?: string }> {
-        // In a real implementation, this would check the current user's JWT token
-        // For now, we'll return true (access granted)
-        return { hasAccess: true };
-    }
+  /**
+   * Check UI access permissions
+   */
+  private async checkUIAccess(
+    _requiredScope: string
+  ): Promise<{ hasAccess: boolean; reason?: string }> {
+    // In a real implementation, this would check the current user's JWT token
+    // For now, we'll return true (access granted)
+    return { hasAccess: true };
+  }
 }

@@ -335,7 +335,7 @@ export class TokenStore {
     oldestSession: number | null;
     newestSession: number | null;
   }> {
-    const allSessions = await this.getAllSessions();
+    await this.getAllSessions();
     const now = Date.now();
     let expiredCount = 0;
     let oldestSession: number | null = null;

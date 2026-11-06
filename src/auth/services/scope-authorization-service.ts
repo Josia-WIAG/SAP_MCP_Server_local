@@ -3,14 +3,9 @@
  * Handles permission checking based on user scopes and roles
  */
 
-import {
-  IAuthorizationService,
-  Permission,
-  Role
-} from '../interfaces/authorization.interface.js';
+import { IAuthorizationService, Permission, Role } from '../interfaces/authorization.interface.js';
 import { UserInfo } from '../interfaces/auth-provider.interface.js';
 import { Logger } from '../../utils/logger.js';
-import { Messages } from '../../i18n/messages.js';
 
 export class ScopeAuthorizationService implements IAuthorizationService {
   private logger: Logger;
@@ -55,7 +50,7 @@ export class ScopeAuthorizationService implements IAuthorizationService {
 
       this.logger.debug(
         `Permission denied for user ${userInfo.id}: ${resource}.${action} ` +
-        `(scopes: ${userScopes.join(', ')})`
+          `(scopes: ${userScopes.join(', ')})`
       );
 
       return false;
@@ -214,7 +209,7 @@ export class ScopeAuthorizationService implements IAuthorizationService {
 
     return {
       resource,
-      action
+      action,
     };
   }
 
@@ -245,10 +240,10 @@ export class ScopeAuthorizationService implements IAuthorizationService {
   private mapGroupToRole(group: string): Role | null {
     // Group to role mapping
     const groupRoleMap: Record<string, string> = {
-      'administrators': 'admin',
+      administrators: 'admin',
       'odata-users': 'odata-user',
       'mcp-users': 'mcp-user',
-      'readonly-users': 'readonly'
+      'readonly-users': 'readonly',
     };
 
     const roleName = groupRoleMap[group.toLowerCase()];
@@ -333,9 +328,7 @@ export class ScopeAuthorizationService implements IAuthorizationService {
     this.roleMapping.set('admin', {
       name: 'admin',
       description: 'Administrator with full system access',
-      permissions: [
-        { resource: '*', action: '*' }
-      ]
+      permissions: [{ resource: '*', action: '*' }],
     });
 
     // OData user role
@@ -345,8 +338,8 @@ export class ScopeAuthorizationService implements IAuthorizationService {
       permissions: [
         { resource: 'odata', action: 'read' },
         { resource: 'odata', action: 'discover' },
-        { resource: 'service', action: 'discover' }
-      ]
+        { resource: 'service', action: 'discover' },
+      ],
     });
 
     // MCP user role
@@ -356,8 +349,8 @@ export class ScopeAuthorizationService implements IAuthorizationService {
       permissions: [
         { resource: 'mcp', action: 'read' },
         { resource: 'mcp', action: 'write' },
-        { resource: 'tools', action: 'execute' }
-      ]
+        { resource: 'tools', action: 'execute' },
+      ],
     });
 
     // Read-only role
@@ -366,8 +359,8 @@ export class ScopeAuthorizationService implements IAuthorizationService {
       description: 'Read-only access to resources',
       permissions: [
         { resource: '*', action: 'read' },
-        { resource: '*', action: 'discover' }
-      ]
+        { resource: '*', action: 'discover' },
+      ],
     });
   }
 

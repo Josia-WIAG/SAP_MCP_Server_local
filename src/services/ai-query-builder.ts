@@ -141,7 +141,7 @@ export class AIQueryBuilderService {
     }
 
     // Use AI for complex parsing
-    const aiPrompt = this.buildIntentParsingPrompt(naturalQuery, entityType, context);
+    this.buildIntentParsingPrompt(naturalQuery, entityType, context);
     const aiResponse = await aiIntegration.optimizeQuery(naturalQuery, entityType, context);
 
     // Parse AI response into structured intent
@@ -157,7 +157,7 @@ export class AIQueryBuilderService {
     context?: QueryContext
   ): Promise<OptimizedQuery> {
     // Build optimization prompt
-    const optimizationPrompt = this.buildOptimizationPrompt(intent, entityType, context);
+    this.buildOptimizationPrompt(intent, entityType, context);
 
     // Get AI optimization suggestions
     const baseQuery = await aiIntegration.optimizeQuery(
@@ -513,7 +513,7 @@ Focus on: field selection, filter efficiency, result size management.`;
     return Math.round(estimate);
   }
 
-  private estimateExecutionTime(query: OptimizedQuery, entityType: EntityType): number {
+  private estimateExecutionTime(query: OptimizedQuery, _entityType: EntityType): number {
     let baseTime = 200; // Base 200ms
 
     // Add time for each filter
@@ -537,7 +537,7 @@ Focus on: field selection, filter efficiency, result size management.`;
   private createFallbackQuery(
     query: string,
     entityType: EntityType,
-    context?: QueryContext
+    _context?: QueryContext
   ): NaturalQueryResult {
     const fallbackQuery: OptimizedQuery = {
       url: `${entityType.entitySet}?$top=50`,
@@ -676,7 +676,7 @@ Focus on: field selection, filter efficiency, result size management.`;
     const filterMatch = url.match(/\$filter=([^&]+)/);
 
     if (filterMatch) {
-      const filterStr = decodeURIComponent(filterMatch[1]);
+      decodeURIComponent(filterMatch[1]);
       // Basic parsing logic here
       filters.push({
         field: 'parsed-field',
@@ -749,7 +749,7 @@ Focus on: field selection, filter efficiency, result size management.`;
     entityType: EntityType
   ): string {
     // Reorder filters for optimal performance (most selective first)
-    const sortedFilters = filters.sort((a, b) => {
+    filters.sort((a, b) => {
       // Key fields first
       const aIsKey = entityType.keys.includes(a.field) ? 1 : 0;
       const bIsKey = entityType.keys.includes(b.field) ? 1 : 0;
@@ -766,7 +766,7 @@ Focus on: field selection, filter efficiency, result size management.`;
     return url;
   }
 
-  private generatePerformanceNotes(query: OptimizedQuery, entityType: EntityType): string {
+  private generatePerformanceNotes(query: OptimizedQuery, _entityType: EntityType): string {
     const notes: string[] = [];
 
     if (query.estimatedRows > 1000) {

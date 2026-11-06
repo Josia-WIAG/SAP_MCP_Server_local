@@ -7,7 +7,7 @@ import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { aiIntegration } from '../services/ai-integration.js';
 import { aiQueryBuilder } from '../services/ai-query-builder.js';
 import { EntityType } from '../types/sap-types.js';
-import { NaturalQueryResult, QueryContext } from '../services/ai-query-builder.js';
+
 import { Logger } from '../utils/logger.js';
 
 const logger = new Logger('AIEnhancedTools');
@@ -449,7 +449,7 @@ export class BusinessProcessInsightsTool implements Tool {
         Identify bottlenecks, inefficiencies, and optimization opportunities.`;
   }
 
-  private extractKeyMetrics(data: any[], processType: string): Record<string, any> {
+  private extractKeyMetrics(data: any[], _processType: string): Record<string, any> {
     return {
       totalRecords: data.length,
       averageProcessingTime: 0,

@@ -55,8 +55,8 @@
     "mcp": "npm run build && node mcp-stdio.js",
     "inspect:mcp": "npm run build && npx @modelcontextprotocol/inspector node dist/mcp-server.js",
     "inspect": "npx @modelcontextprotocol/inspector",
-    "lint": "eslint src/**/*.ts --fix",
-    "lint:check": "eslint src/**/*.ts",
+    "lint": "eslint . --fix",
+    "lint:check": "eslint .",
     "format": "prettier --write src/**/*.{ts,js,json}",
     "format:check": "prettier --check src/**/*.{ts,js,json}",
     "type-check": "tsc --noEmit",
@@ -138,7 +138,7 @@
     "utf-8-validate": "^6.0.5"
   },
   "lint-staged": {
-    "*.{ts,js}": [
+    "*.{ts,mts,cts,js,mjs,cjs}": [
       "eslint --fix",
       "prettier --write"
     ],

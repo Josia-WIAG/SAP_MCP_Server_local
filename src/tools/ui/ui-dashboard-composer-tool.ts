@@ -3,113 +3,158 @@
  * Creates interactive KPI dashboards with widgets, charts, and real-time updates
  */
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { SAPClient } from "../../services/sap-client.js";
-import { Logger } from "../../utils/logger.js";
-import { UIComponentLibrary } from "../../ui/components/ui-component-library.js";
-import { IntelligentToolRouter } from "../../middleware/intelligent-tool-router.js";
-import { SecureErrorHandler } from "../../utils/secure-error-handler.js";
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { SAPClient } from '../../services/sap-client.js';
+import { Logger } from '../../utils/logger.js';
+import { UIComponentLibrary } from '../../ui/components/ui-component-library.js';
+import { IntelligentToolRouter } from '../../middleware/intelligent-tool-router.js';
+import { SecureErrorHandler } from '../../utils/secure-error-handler.js';
 import {
-    DashboardConfig,
-    WidgetConfig,
-    DataSourceMapping,
-    LayoutDefinition,
-    UIRenderResult
-} from "../../ui/types/ui-types.js";
-import { z } from "zod";
+  DashboardConfig,
+  WidgetConfig,
+  DataSourceMapping,
+  LayoutDefinition,
+  UIRenderResult,
+} from '../../ui/types/ui-types.js';
+import { z } from 'zod';
 
 const UIDashboardComposerSchema = {
-    title: z.string().describe("Dashboard title"),
-    description: z.string().optional().describe("Dashboard description"),
-    layout: z.object({
-        type: z.enum(['grid', 'flexbox', 'absolute']).describe("Layout type"),
-        columns: z.number().min(1).max(12).optional().describe("Number of columns for grid layout"),
-        gap: z.string().optional().describe("Gap between widgets (e.g., '1rem')"),
-        responsive: z.boolean().optional().describe("Enable responsive design")
-    }).describe("Dashboard layout configuration"),
-    widgets: z.array(z.object({
-        id: z.string().describe("Unique widget identifier"),
-        type: z.enum(['kpi-card', 'chart', 'table', 'list', 'gauge', 'timeline', 'map', 'custom']).describe("Widget type"),
-        title: z.string().describe("Widget title"),
-        position: z.object({
-            row: z.number().min(0).describe("Grid row position"),
-            col: z.number().min(0).describe("Grid column position"),
-            width: z.number().min(1).max(12).describe("Widget width (grid columns)"),
-            height: z.number().min(1).describe("Widget height (grid rows)")
-        }).describe("Widget position and size"),
-        config: z.record(z.any()).optional().describe("Widget-specific configuration"),
-        dataSource: z.object({
-            entitySet: z.string().describe("SAP entity set for data"),
-            query: z.object({
+  title: z.string().describe('Dashboard title'),
+  description: z.string().optional().describe('Dashboard description'),
+  layout: z
+    .object({
+      type: z.enum(['grid', 'flexbox', 'absolute']).describe('Layout type'),
+      columns: z.number().min(1).max(12).optional().describe('Number of columns for grid layout'),
+      gap: z.string().optional().describe("Gap between widgets (e.g., '1rem')"),
+      responsive: z.boolean().optional().describe('Enable responsive design'),
+    })
+    .describe('Dashboard layout configuration'),
+  widgets: z
+    .array(
+      z.object({
+        id: z.string().describe('Unique widget identifier'),
+        type: z
+          .enum(['kpi-card', 'chart', 'table', 'list', 'gauge', 'timeline', 'map', 'custom'])
+          .describe('Widget type'),
+        title: z.string().describe('Widget title'),
+        position: z
+          .object({
+            row: z.number().min(0).describe('Grid row position'),
+            col: z.number().min(0).describe('Grid column position'),
+            width: z.number().min(1).max(12).describe('Widget width (grid columns)'),
+            height: z.number().min(1).describe('Widget height (grid rows)'),
+          })
+          .describe('Widget position and size'),
+        config: z.record(z.any()).optional().describe('Widget-specific configuration'),
+        dataSource: z
+          .object({
+            entitySet: z.string().describe('SAP entity set for data'),
+            query: z
+              .object({
                 filter: z.string().optional(),
                 select: z.string().optional(),
                 orderby: z.string().optional(),
-                top: z.number().optional()
-            }).optional().describe("OData query parameters"),
-            aggregation: z.object({
-                groupBy: z.array(z.string()).optional().describe("Fields to group by"),
-                measures: z.array(z.object({
-                    field: z.string(),
-                    operation: z.enum(['sum', 'avg', 'count', 'min', 'max'])
-                })).optional().describe("Aggregation measures")
-            }).optional().describe("Data aggregation configuration"),
-            refresh: z.number().optional().describe("Refresh interval in seconds")
-        }).describe("Data source configuration")
-    })).describe("Dashboard widgets"),
-    datasources: z.array(z.object({
-        id: z.string().describe("Data source identifier"),
-        entitySet: z.string().describe("SAP entity set"),
-        query: z.string().optional().describe("Custom OData query"),
-        cacheTtl: z.number().optional().describe("Cache TTL in seconds"),
-        transform: z.string().optional().describe("Data transformation function name")
-    })).optional().describe("Shared data sources"),
-    refreshInterval: z.number().min(5).max(3600).optional().describe("Global refresh interval in seconds"),
-    theme: z.enum(['sap_horizon', 'sap_fiori_3', 'dark', 'light']).optional().describe("Dashboard theme"),
-    filters: z.array(z.object({
-        field: z.string().describe("Filter field name"),
-        label: z.string().describe("Filter display label"),
-        type: z.enum(['select', 'daterange', 'text', 'number']).describe("Filter type"),
-        options: z.array(z.object({
-            value: z.string(),
-            label: z.string()
-        })).optional().describe("Options for select filters"),
-        defaultValue: z.any().optional().describe("Default filter value")
-    })).optional().describe("Global dashboard filters"),
-    exportOptions: z.object({
-        pdf: z.boolean().optional(),
-        excel: z.boolean().optional(),
-        powerpoint: z.boolean().optional(),
-        image: z.boolean().optional()
-    }).optional().describe("Export format options")
+                top: z.number().optional(),
+              })
+              .optional()
+              .describe('OData query parameters'),
+            aggregation: z
+              .object({
+                groupBy: z.array(z.string()).optional().describe('Fields to group by'),
+                measures: z
+                  .array(
+                    z.object({
+                      field: z.string(),
+                      operation: z.enum(['sum', 'avg', 'count', 'min', 'max']),
+                    })
+                  )
+                  .optional()
+                  .describe('Aggregation measures'),
+              })
+              .optional()
+              .describe('Data aggregation configuration'),
+            refresh: z.number().optional().describe('Refresh interval in seconds'),
+          })
+          .describe('Data source configuration'),
+      })
+    )
+    .describe('Dashboard widgets'),
+  datasources: z
+    .array(
+      z.object({
+        id: z.string().describe('Data source identifier'),
+        entitySet: z.string().describe('SAP entity set'),
+        query: z.string().optional().describe('Custom OData query'),
+        cacheTtl: z.number().optional().describe('Cache TTL in seconds'),
+        transform: z.string().optional().describe('Data transformation function name'),
+      })
+    )
+    .optional()
+    .describe('Shared data sources'),
+  refreshInterval: z
+    .number()
+    .min(5)
+    .max(3600)
+    .optional()
+    .describe('Global refresh interval in seconds'),
+  theme: z
+    .enum(['sap_horizon', 'sap_fiori_3', 'dark', 'light'])
+    .optional()
+    .describe('Dashboard theme'),
+  filters: z
+    .array(
+      z.object({
+        field: z.string().describe('Filter field name'),
+        label: z.string().describe('Filter display label'),
+        type: z.enum(['select', 'daterange', 'text', 'number']).describe('Filter type'),
+        options: z
+          .array(
+            z.object({
+              value: z.string(),
+              label: z.string(),
+            })
+          )
+          .optional()
+          .describe('Options for select filters'),
+        defaultValue: z.any().optional().describe('Default filter value'),
+      })
+    )
+    .optional()
+    .describe('Global dashboard filters'),
+  exportOptions: z
+    .object({
+      pdf: z.boolean().optional(),
+      excel: z.boolean().optional(),
+      powerpoint: z.boolean().optional(),
+      image: z.boolean().optional(),
+    })
+    .optional()
+    .describe('Export format options'),
 };
 
 export class UIDashboardComposerTool {
-    private mcpServer: McpServer;
-    private sapClient: SAPClient;
-    private logger: Logger;
-    private componentLibrary: UIComponentLibrary;
-    private intelligentRouter: IntelligentToolRouter;
-    private errorHandler: SecureErrorHandler;
+  private mcpServer: McpServer;
+  private sapClient: SAPClient;
+  private logger: Logger;
+  private componentLibrary: UIComponentLibrary;
+  private intelligentRouter: IntelligentToolRouter;
+  private errorHandler: SecureErrorHandler;
 
-    constructor(
-        mcpServer: McpServer,
-        sapClient: SAPClient,
-        logger: Logger
-    ) {
-        this.mcpServer = mcpServer;
-        this.sapClient = sapClient;
-        this.logger = logger;
-        this.componentLibrary = new UIComponentLibrary();
-        this.intelligentRouter = new IntelligentToolRouter();
-        this.errorHandler = new SecureErrorHandler(logger);
-    }
+  constructor(mcpServer: McpServer, sapClient: SAPClient, logger: Logger) {
+    this.mcpServer = mcpServer;
+    this.sapClient = sapClient;
+    this.logger = logger;
+    this.componentLibrary = new UIComponentLibrary();
+    this.intelligentRouter = new IntelligentToolRouter();
+    this.errorHandler = new SecureErrorHandler(logger);
+  }
 
-    public async register(): Promise<void> {
-        this.mcpServer.registerTool(
-            "ui-dashboard-composer",
-            {
-                title: "UI Dashboard Composer",
-                description: `Create interactive KPI dashboards with widgets, charts, and real-time updates.
+  public async register(): Promise<void> {
+    this.mcpServer.registerTool(
+      'ui-dashboard-composer',
+      {
+        title: 'UI Dashboard Composer',
+        description: `Create interactive KPI dashboards with widgets, charts, and real-time updates.
 
 Features:
 - Multiple widget types (KPI cards, charts, tables, gauges, timelines)
@@ -139,508 +184,566 @@ Examples:
 - Sales dashboard: {"title": "Sales Overview", "widgets": [...]}
 - Executive summary: {"title": "Executive KPIs", "layout": {"type": "grid", "columns": 3}}
 - Real-time monitoring: {"refreshInterval": 30, "widgets": [...]}`,
-                inputSchema: UIDashboardComposerSchema
-            },
-            async (args: Record<string, unknown>) => {
-                return await this.handleDashboardComposition(args);
-            }
-        );
+        inputSchema: UIDashboardComposerSchema,
+      },
+      async (args: Record<string, unknown>) => {
+        return await this.handleDashboardComposition(args);
+      }
+    );
 
-        this.logger.info("✅ UI Dashboard Composer tool registered successfully");
-    }
+    this.logger.info('✅ UI Dashboard Composer tool registered successfully');
+  }
 
-    private async handleDashboardComposition(args: unknown): Promise<any> {
-        try {
-            // Validate input parameters
-            const params = z.object(UIDashboardComposerSchema).parse(args);
+  private async handleDashboardComposition(args: unknown): Promise<any> {
+    try {
+      // Validate input parameters
+      const params = z.object(UIDashboardComposerSchema).parse(args);
 
-            this.logger.info(`📊 Generating dashboard: ${params.title} with ${params.widgets.length} widgets`);
+      this.logger.info(
+        `📊 Generating dashboard: ${params.title} with ${params.widgets.length} widgets`
+      );
 
-            // Check authentication and authorization
-            const authCheck = await this.checkUIAccess('ui.dashboards');
-            if (!authCheck.hasAccess) {
-                return {
-                    content: [{
-                        type: "text",
-                        text: `❌ Authorization denied: ${authCheck.reason || 'Access denied for UI dashboard generation'}\n\nRequired scope: ui.dashboards`
-                    }]
-                };
-            }
-
-            // Step 1: Validate and prepare widget configurations
-            const validatedWidgets = await this.validateAndPrepareWidgets(params.widgets);
-
-            // Step 2: Prepare data sources
-            const dataSources = await this.prepareDashboardDataSources(validatedWidgets, params.datasources);
-
-            // Step 3: Create dashboard layout
-            const layoutDefinition: LayoutDefinition = {
-                type: params.layout.type,
-                config: {
-                    columns: params.layout.columns || 4,
-                    gap: params.layout.gap || '1rem',
-                    responsive: params.layout.responsive !== false ? {
-                        breakpoints: {
-                            mobile: { columns: 1, gap: '0.5rem' },
-                            tablet: { columns: 2, gap: '1rem' },
-                            desktop: { columns: 4, gap: '1rem' }
-                        }
-                    } : undefined
-                },
-                components: this.createWidgetComponents(validatedWidgets)
-            };
-
-            // Step 4: Create dashboard configuration
-            const dashboardConfig: DashboardConfig = {
-                layout: layoutDefinition,
-                widgets: validatedWidgets,
-                datasources: dataSources,
-                refreshInterval: params.refreshInterval || 60,
-                theme: params.theme || 'sap_horizon'
-            };
-
-            // Step 5: Generate dashboard UI
-            const dashboardResult = await this.componentLibrary.generateDashboard(dashboardConfig);
-
-            // Step 6: Add SAP-specific enhancements
-            const enhancedResult = await this.enhanceDashboardResult(dashboardResult, params);
-
-            // Step 7: Prepare response
-            const response = this.createDashboardResponse(enhancedResult, params, dataSources);
-
-            this.logger.info(`✅ Dashboard '${params.title}' generated successfully`);
-
-            return {
-                content: [
-                    {
-                        type: "text",
-                        text: `# ${params.title}\n\n` +
-                              `${params.description || 'Interactive SAP dashboard with real-time KPIs'}\n\n` +
-                              `## Dashboard Overview:\n` +
-                              `- Widgets: ${params.widgets.length}\n` +
-                              `- Layout: ${params.layout.type} (${params.layout.columns || 4} columns)\n` +
-                              `- Theme: ${params.theme || 'sap_horizon'}\n` +
-                              `- Refresh: Every ${params.refreshInterval || 60} seconds\n` +
-                              `- Filters: ${params.filters?.length || 0}\n\n` +
-                              `## Widget Types:\n` +
-                              params.widgets.map(w => `- ${w.type}: ${w.title}`).join('\n') + '\n\n' +
-                              `## Data Sources:\n` +
-                              `- Entity Sets: ${Array.from(new Set(params.widgets.map(w => w.dataSource.entitySet))).join(', ')}\n` +
-                              `- Real-time Updates: ${params.refreshInterval ? '✅' : '❌'}\n\n` +
-                              `## Features:\n` +
-                              `- Export Options: ${Object.entries(params.exportOptions || {}).filter(([k, v]) => v).map(([k]) => k.toUpperCase()).join(', ') || 'Basic'}\n` +
-                              `- Responsive Design: ✅\n` +
-                              `- Interactive Filters: ${params.filters?.length ? '✅' : '❌'}\n\n` +
-                              `Embed this dashboard in your SAP application or use via MCP client.`
-                    },
-                    {
-                        type: "resource",
-                        data: response,
-                        mimeType: "application/json"
-                    }
-                ]
-            };
-
-        } catch (error) {
-            this.logger.error(`❌ Failed to generate dashboard`, error as Error);
-            return {
-                content: [{
-                    type: "text",
-                    text: `❌ Failed to generate dashboard: ${(error as Error).message}`
-                }]
-            };
-        }
-    }
-
-    /**
-     * Validate and prepare widget configurations
-     */
-    private async validateAndPrepareWidgets(widgets: any[]): Promise<WidgetConfig[]> {
-        const validatedWidgets: WidgetConfig[] = [];
-
-        for (const widget of widgets) {
-            // Fetch mock data for the widget
-            const widgetData = await this.fetchWidgetData(widget);
-
-            const validatedWidget: WidgetConfig = {
-                id: widget.id,
-                type: widget.type,
-                title: widget.title,
-                position: widget.position,
-                config: {
-                    ...widget.config,
-                    data: widgetData,
-                    theme: widget.config?.theme || 'sap_horizon'
-                },
-                dataKey: widget.dataSource.entitySet
-            };
-
-            validatedWidgets.push(validatedWidget);
-        }
-
-        return validatedWidgets;
-    }
-
-    /**
-     * Fetch widget data based on configuration
-     */
-    private async fetchWidgetData(widget: any): Promise<any> {
-        const entitySet = widget.dataSource.entitySet;
-        const query = widget.dataSource.query || {};
-
-        try {
-            switch (widget.type) {
-                case 'kpi-card':
-                    return this.generateKPIData(entitySet, widget.config);
-
-                case 'chart':
-                    return this.generateChartData(entitySet, widget.config, query);
-
-                case 'table':
-                    return this.generateTableData(entitySet, query);
-
-                case 'gauge':
-                    return this.generateGaugeData(entitySet, widget.config);
-
-                case 'timeline':
-                    return this.generateTimelineData(entitySet, query);
-
-                default:
-                    return this.generateGenericData(entitySet, query);
-            }
-
-        } catch (error) {
-            this.logger.error(`Failed to fetch data for widget ${widget.id}`, error as Error);
-            return null;
-        }
-    }
-
-    /**
-     * Generate KPI card data
-     */
-    private generateKPIData(entitySet: string, config: any): any {
-        const kpiTemplates: { [key: string]: any } = {
-            Customers: {
-                totalCustomers: { value: 1247, trend: '+5.2%', status: 'positive' },
-                newCustomers: { value: 89, trend: '+12.3%', status: 'positive' },
-                activeCustomers: { value: 1156, trend: '-2.1%', status: 'negative' },
-                customerSatisfaction: { value: 87.5, trend: '+3.4%', status: 'positive', unit: '%' }
-            },
-            Orders: {
-                totalOrders: { value: 3456, trend: '+8.7%', status: 'positive' },
-                pendingOrders: { value: 234, trend: '-15.2%', status: 'positive' },
-                completedOrders: { value: 3222, trend: '+9.1%', status: 'positive' },
-                averageOrderValue: { value: 847.50, trend: '+4.3%', status: 'positive', unit: '$' }
-            },
-            Products: {
-                totalProducts: { value: 567, trend: '+2.1%', status: 'positive' },
-                lowStock: { value: 23, trend: '+45.2%', status: 'warning' },
-                topSelling: { value: 89, trend: '+15.7%', status: 'positive' },
-                outOfStock: { value: 5, trend: '-28.6%', status: 'positive' }
-            }
-        };
-
-        const entityKPIs = kpiTemplates[entitySet] || {
-            total: { value: Math.floor(Math.random() * 10000), trend: '+5.2%', status: 'positive' },
-            active: { value: Math.floor(Math.random() * 8000), trend: '+3.1%', status: 'positive' }
-        };
-
-        const kpiName = config?.kpiType || Object.keys(entityKPIs)[0];
-        return entityKPIs[kpiName] || entityKPIs[Object.keys(entityKPIs)[0]];
-    }
-
-    /**
-     * Generate chart data
-     */
-    private generateChartData(entitySet: string, config: any, query: any): any {
-        const chartType = config?.chartType || 'bar';
-        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-        switch (chartType) {
-            case 'line':
-                return {
-                    type: 'line',
-                    data: {
-                        labels: months.slice(0, 6),
-                        datasets: [{
-                            label: `${entitySet} Trend`,
-                            data: Array.from({ length: 6 }, () => Math.floor(Math.random() * 1000) + 500),
-                            borderColor: '#0070f2',
-                            backgroundColor: 'rgba(0, 112, 242, 0.1)',
-                            tension: 0.4
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        plugins: {
-                            title: { display: true, text: `${entitySet} Over Time` }
-                        }
-                    }
-                };
-
-            case 'pie':
-                const categories = entitySet === 'Products' ?
-                    ['Electronics', 'Clothing', 'Books', 'Home & Garden', 'Sports'] :
-                    ['Category A', 'Category B', 'Category C', 'Category D', 'Category E'];
-
-                return {
-                    type: 'pie',
-                    data: {
-                        labels: categories,
-                        datasets: [{
-                            data: Array.from({ length: categories.length }, () => Math.floor(Math.random() * 300) + 100),
-                            backgroundColor: ['#0070f2', '#52c41a', '#faad14', '#f5222d', '#722ed1']
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        plugins: {
-                            title: { display: true, text: `${entitySet} Distribution` }
-                        }
-                    }
-                };
-
-            case 'bar':
-            default:
-                return {
-                    type: 'bar',
-                    data: {
-                        labels: months.slice(0, 8),
-                        datasets: [{
-                            label: entitySet,
-                            data: Array.from({ length: 8 }, () => Math.floor(Math.random() * 800) + 200),
-                            backgroundColor: '#0070f2',
-                            borderColor: '#0058d3',
-                            borderWidth: 1
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        plugins: {
-                            title: { display: true, text: `${entitySet} by Month` }
-                        },
-                        scales: {
-                            y: { beginAtZero: true }
-                        }
-                    }
-                };
-        }
-    }
-
-    /**
-     * Generate table data
-     */
-    private generateTableData(entitySet: string, query: any): any {
-        const tableData = {
-            headers: this.getTableHeaders(entitySet),
-            rows: this.generateTableRows(entitySet, query.top || 10)
-        };
-
-        return tableData;
-    }
-
-    /**
-     * Get table headers for entity set
-     */
-    private getTableHeaders(entitySet: string): string[] {
-        const headerMappings: { [key: string]: string[] } = {
-            Customers: ['Customer ID', 'Company Name', 'Country', 'Revenue', 'Status'],
-            Orders: ['Order ID', 'Customer', 'Date', 'Amount', 'Status'],
-            Products: ['Product ID', 'Name', 'Category', 'Price', 'Stock']
-        };
-
-        return headerMappings[entitySet] || ['ID', 'Name', 'Status', 'Date'];
-    }
-
-    /**
-     * Generate table rows
-     */
-    private generateTableRows(entitySet: string, count: number): any[][] {
-        const rows: any[][] = [];
-
-        for (let i = 1; i <= count; i++) {
-            let row: any[];
-
-            switch (entitySet) {
-                case 'Customers':
-                    row = [
-                        `CUST${i.toString().padStart(4, '0')}`,
-                        `Company ${i}`,
-                        ['USA', 'Germany', 'UK', 'France'][i % 4],
-                        `$${(Math.random() * 100000).toFixed(0)}`,
-                        ['Active', 'Inactive', 'Pending'][i % 3]
-                    ];
-                    break;
-
-                case 'Orders':
-                    row = [
-                        `ORD${i.toString().padStart(6, '0')}`,
-                        `Customer ${i}`,
-                        new Date(2024, Math.floor(Math.random() * 12), Math.floor(Math.random() * 28) + 1).toLocaleDateString(),
-                        `$${(Math.random() * 5000 + 100).toFixed(2)}`,
-                        ['Open', 'Processing', 'Shipped', 'Delivered'][i % 4]
-                    ];
-                    break;
-
-                case 'Products':
-                    row = [
-                        `PROD${i.toString().padStart(4, '0')}`,
-                        `Product ${i}`,
-                        ['Electronics', 'Clothing', 'Books', 'Home'][i % 4],
-                        `$${(Math.random() * 500 + 10).toFixed(2)}`,
-                        Math.floor(Math.random() * 100)
-                    ];
-                    break;
-
-                default:
-                    row = [`ID${i}`, `Item ${i}`, ['Active', 'Inactive'][i % 2], new Date().toLocaleDateString()];
-            }
-
-            rows.push(row);
-        }
-
-        return rows;
-    }
-
-    /**
-     * Generate gauge data
-     */
-    private generateGaugeData(entitySet: string, config: any): any {
-        const gaugeTemplates: { [key: string]: any } = {
-            Customers: {
-                value: 87.5,
-                min: 0,
-                max: 100,
-                unit: '%',
-                label: 'Customer Satisfaction',
-                thresholds: [
-                    { min: 0, max: 50, color: '#f5222d', label: 'Poor' },
-                    { min: 50, max: 75, color: '#faad14', label: 'Good' },
-                    { min: 75, max: 100, color: '#52c41a', label: 'Excellent' }
-                ]
-            },
-            Orders: {
-                value: 92.3,
-                min: 0,
-                max: 100,
-                unit: '%',
-                label: 'Order Fulfillment Rate',
-                thresholds: [
-                    { min: 0, max: 70, color: '#f5222d', label: 'Low' },
-                    { min: 70, max: 90, color: '#faad14', label: 'Medium' },
-                    { min: 90, max: 100, color: '#52c41a', label: 'High' }
-                ]
-            }
-        };
-
-        return gaugeTemplates[entitySet] || {
-            value: Math.random() * 100,
-            min: 0,
-            max: 100,
-            unit: '%',
-            label: `${entitySet} Performance`
-        };
-    }
-
-    /**
-     * Generate timeline data
-     */
-    private generateTimelineData(entitySet: string, query: any): any {
-        const events = [];
-        const count = query.top || 10;
-
-        for (let i = 1; i <= count; i++) {
-            const event = {
-                id: i,
-                title: `${entitySet} Event ${i}`,
-                description: `Important event related to ${entitySet.toLowerCase()}`,
-                date: new Date(2024, Math.floor(Math.random() * 12), Math.floor(Math.random() * 28) + 1),
-                type: ['info', 'success', 'warning', 'error'][i % 4],
-                icon: ['📊', '✅', '⚠️', '❌'][i % 4]
-            };
-            events.push(event);
-        }
-
-        return events.sort((a, b) => b.date.getTime() - a.date.getTime());
-    }
-
-    /**
-     * Generate generic data
-     */
-    private generateGenericData(entitySet: string, query: any): any {
+      // Check authentication and authorization
+      const authCheck = await this.checkUIAccess('ui.dashboards');
+      if (!authCheck.hasAccess) {
         return {
-            entitySet,
-            recordCount: Math.floor(Math.random() * 1000) + 100,
-            lastUpdated: new Date().toISOString(),
-            status: 'active'
+          content: [
+            {
+              type: 'text',
+              text: `❌ Authorization denied: ${authCheck.reason || 'Access denied for UI dashboard generation'}\n\nRequired scope: ui.dashboards`,
+            },
+          ],
         };
+      }
+
+      // Step 1: Validate and prepare widget configurations
+      const validatedWidgets = await this.validateAndPrepareWidgets(params.widgets);
+
+      // Step 2: Prepare data sources
+      const dataSources = await this.prepareDashboardDataSources(
+        validatedWidgets,
+        params.datasources
+      );
+
+      // Step 3: Create dashboard layout
+      const layoutDefinition: LayoutDefinition = {
+        type: params.layout.type,
+        config: {
+          columns: params.layout.columns || 4,
+          gap: params.layout.gap || '1rem',
+          responsive:
+            params.layout.responsive !== false
+              ? {
+                  breakpoints: {
+                    mobile: { columns: 1, gap: '0.5rem' },
+                    tablet: { columns: 2, gap: '1rem' },
+                    desktop: { columns: 4, gap: '1rem' },
+                  },
+                }
+              : undefined,
+        },
+        components: this.createWidgetComponents(validatedWidgets),
+      };
+
+      // Step 4: Create dashboard configuration
+      const dashboardConfig: DashboardConfig = {
+        layout: layoutDefinition,
+        widgets: validatedWidgets,
+        datasources: dataSources,
+        refreshInterval: params.refreshInterval || 60,
+        theme: params.theme || 'sap_horizon',
+      };
+
+      // Step 5: Generate dashboard UI
+      const dashboardResult = await this.componentLibrary.generateDashboard(dashboardConfig);
+
+      // Step 6: Add SAP-specific enhancements
+      const enhancedResult = await this.enhanceDashboardResult(dashboardResult, params);
+
+      // Step 7: Prepare response
+      const response = this.createDashboardResponse(enhancedResult, params, dataSources);
+
+      this.logger.info(`✅ Dashboard '${params.title}' generated successfully`);
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text:
+              `# ${params.title}\n\n` +
+              `${params.description || 'Interactive SAP dashboard with real-time KPIs'}\n\n` +
+              `## Dashboard Overview:\n` +
+              `- Widgets: ${params.widgets.length}\n` +
+              `- Layout: ${params.layout.type} (${params.layout.columns || 4} columns)\n` +
+              `- Theme: ${params.theme || 'sap_horizon'}\n` +
+              `- Refresh: Every ${params.refreshInterval || 60} seconds\n` +
+              `- Filters: ${params.filters?.length || 0}\n\n` +
+              `## Widget Types:\n` +
+              params.widgets.map(w => `- ${w.type}: ${w.title}`).join('\n') +
+              '\n\n' +
+              `## Data Sources:\n` +
+              `- Entity Sets: ${Array.from(new Set(params.widgets.map(w => w.dataSource.entitySet))).join(', ')}\n` +
+              `- Real-time Updates: ${params.refreshInterval ? '✅' : '❌'}\n\n` +
+              `## Features:\n` +
+              `- Export Options: ${
+                Object.entries(params.exportOptions || {})
+                  .filter(([_k, v]) => v)
+                  .map(([k]) => k.toUpperCase())
+                  .join(', ') || 'Basic'
+              }\n` +
+              `- Responsive Design: ✅\n` +
+              `- Interactive Filters: ${params.filters?.length ? '✅' : '❌'}\n\n` +
+              `Embed this dashboard in your SAP application or use via MCP client.`,
+          },
+          {
+            type: 'resource',
+            data: response,
+            mimeType: 'application/json',
+          },
+        ],
+      };
+    } catch (error) {
+      this.logger.error(`❌ Failed to generate dashboard`, error as Error);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `❌ Failed to generate dashboard: ${(error as Error).message}`,
+          },
+        ],
+      };
+    }
+  }
+
+  /**
+   * Validate and prepare widget configurations
+   */
+  private async validateAndPrepareWidgets(widgets: any[]): Promise<WidgetConfig[]> {
+    const validatedWidgets: WidgetConfig[] = [];
+
+    for (const widget of widgets) {
+      // Fetch mock data for the widget
+      const widgetData = await this.fetchWidgetData(widget);
+
+      const validatedWidget: WidgetConfig = {
+        id: widget.id,
+        type: widget.type,
+        title: widget.title,
+        position: widget.position,
+        config: {
+          ...widget.config,
+          data: widgetData,
+          theme: widget.config?.theme || 'sap_horizon',
+        },
+        dataKey: widget.dataSource.entitySet,
+      };
+
+      validatedWidgets.push(validatedWidget);
     }
 
-    /**
-     * Prepare dashboard data sources
-     */
-    private async prepareDashboardDataSources(widgets: WidgetConfig[], datasources?: any[]): Promise<DataSourceMapping[]> {
-        const mappings: DataSourceMapping[] = [];
+    return validatedWidgets;
+  }
 
-        // Create mappings for widget data sources
-        widgets.forEach(widget => {
-            if (widget.dataKey) {
-                mappings.push({
-                    widgetId: widget.id,
-                    query: `${widget.dataKey}`,
-                    refresh: 60 // Default refresh interval
-                });
-            }
+  /**
+   * Fetch widget data based on configuration
+   */
+  private async fetchWidgetData(widget: any): Promise<any> {
+    const entitySet = widget.dataSource.entitySet;
+    const query = widget.dataSource.query || {};
+
+    try {
+      switch (widget.type) {
+        case 'kpi-card':
+          return this.generateKPIData(entitySet, widget.config);
+
+        case 'chart':
+          return this.generateChartData(entitySet, widget.config, query);
+
+        case 'table':
+          return this.generateTableData(entitySet, query);
+
+        case 'gauge':
+          return this.generateGaugeData(entitySet, widget.config);
+
+        case 'timeline':
+          return this.generateTimelineData(entitySet, query);
+
+        default:
+          return this.generateGenericData(entitySet, query);
+      }
+    } catch (error) {
+      this.logger.error(`Failed to fetch data for widget ${widget.id}`, error as Error);
+      return null;
+    }
+  }
+
+  /**
+   * Generate KPI card data
+   */
+  private generateKPIData(entitySet: string, config: any): any {
+    const kpiTemplates: { [key: string]: any } = {
+      Customers: {
+        totalCustomers: { value: 1247, trend: '+5.2%', status: 'positive' },
+        newCustomers: { value: 89, trend: '+12.3%', status: 'positive' },
+        activeCustomers: { value: 1156, trend: '-2.1%', status: 'negative' },
+        customerSatisfaction: { value: 87.5, trend: '+3.4%', status: 'positive', unit: '%' },
+      },
+      Orders: {
+        totalOrders: { value: 3456, trend: '+8.7%', status: 'positive' },
+        pendingOrders: { value: 234, trend: '-15.2%', status: 'positive' },
+        completedOrders: { value: 3222, trend: '+9.1%', status: 'positive' },
+        averageOrderValue: { value: 847.5, trend: '+4.3%', status: 'positive', unit: '$' },
+      },
+      Products: {
+        totalProducts: { value: 567, trend: '+2.1%', status: 'positive' },
+        lowStock: { value: 23, trend: '+45.2%', status: 'warning' },
+        topSelling: { value: 89, trend: '+15.7%', status: 'positive' },
+        outOfStock: { value: 5, trend: '-28.6%', status: 'positive' },
+      },
+    };
+
+    const entityKPIs = kpiTemplates[entitySet] || {
+      total: { value: Math.floor(Math.random() * 10000), trend: '+5.2%', status: 'positive' },
+      active: { value: Math.floor(Math.random() * 8000), trend: '+3.1%', status: 'positive' },
+    };
+
+    const kpiName = config?.kpiType || Object.keys(entityKPIs)[0];
+    return entityKPIs[kpiName] || entityKPIs[Object.keys(entityKPIs)[0]];
+  }
+
+  /**
+   * Generate chart data
+   */
+  private generateChartData(entitySet: string, config: any, _query: any): any {
+    const chartType = config?.chartType || 'bar';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    switch (chartType) {
+      case 'line':
+        return {
+          type: 'line',
+          data: {
+            labels: months.slice(0, 6),
+            datasets: [
+              {
+                label: `${entitySet} Trend`,
+                data: Array.from({ length: 6 }, () => Math.floor(Math.random() * 1000) + 500),
+                borderColor: '#0070f2',
+                backgroundColor: 'rgba(0, 112, 242, 0.1)',
+                tension: 0.4,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            plugins: {
+              title: { display: true, text: `${entitySet} Over Time` },
+            },
+          },
+        };
+
+      case 'pie': {
+        const categories =
+          entitySet === 'Products'
+            ? ['Electronics', 'Clothing', 'Books', 'Home & Garden', 'Sports']
+            : ['Category A', 'Category B', 'Category C', 'Category D', 'Category E'];
+
+        return {
+          type: 'pie',
+          data: {
+            labels: categories,
+            datasets: [
+              {
+                data: Array.from(
+                  { length: categories.length },
+                  () => Math.floor(Math.random() * 300) + 100
+                ),
+                backgroundColor: ['#0070f2', '#52c41a', '#faad14', '#f5222d', '#722ed1'],
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            plugins: {
+              title: { display: true, text: `${entitySet} Distribution` },
+            },
+          },
+        };
+      }
+
+      case 'bar':
+      default:
+        return {
+          type: 'bar',
+          data: {
+            labels: months.slice(0, 8),
+            datasets: [
+              {
+                label: entitySet,
+                data: Array.from({ length: 8 }, () => Math.floor(Math.random() * 800) + 200),
+                backgroundColor: '#0070f2',
+                borderColor: '#0058d3',
+                borderWidth: 1,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            plugins: {
+              title: { display: true, text: `${entitySet} by Month` },
+            },
+            scales: {
+              y: { beginAtZero: true },
+            },
+          },
+        };
+    }
+  }
+
+  /**
+   * Generate table data
+   */
+  private generateTableData(entitySet: string, query: any): any {
+    const tableData = {
+      headers: this.getTableHeaders(entitySet),
+      rows: this.generateTableRows(entitySet, query.top || 10),
+    };
+
+    return tableData;
+  }
+
+  /**
+   * Get table headers for entity set
+   */
+  private getTableHeaders(entitySet: string): string[] {
+    const headerMappings: { [key: string]: string[] } = {
+      Customers: ['Customer ID', 'Company Name', 'Country', 'Revenue', 'Status'],
+      Orders: ['Order ID', 'Customer', 'Date', 'Amount', 'Status'],
+      Products: ['Product ID', 'Name', 'Category', 'Price', 'Stock'],
+    };
+
+    return headerMappings[entitySet] || ['ID', 'Name', 'Status', 'Date'];
+  }
+
+  /**
+   * Generate table rows
+   */
+  private generateTableRows(entitySet: string, count: number): any[][] {
+    const rows: any[][] = [];
+
+    for (let i = 1; i <= count; i++) {
+      let row: any[];
+
+      switch (entitySet) {
+        case 'Customers':
+          row = [
+            `CUST${i.toString().padStart(4, '0')}`,
+            `Company ${i}`,
+            ['USA', 'Germany', 'UK', 'France'][i % 4],
+            `$${(Math.random() * 100000).toFixed(0)}`,
+            ['Active', 'Inactive', 'Pending'][i % 3],
+          ];
+          break;
+
+        case 'Orders':
+          row = [
+            `ORD${i.toString().padStart(6, '0')}`,
+            `Customer ${i}`,
+            new Date(
+              2024,
+              Math.floor(Math.random() * 12),
+              Math.floor(Math.random() * 28) + 1
+            ).toLocaleDateString(),
+            `$${(Math.random() * 5000 + 100).toFixed(2)}`,
+            ['Open', 'Processing', 'Shipped', 'Delivered'][i % 4],
+          ];
+          break;
+
+        case 'Products':
+          row = [
+            `PROD${i.toString().padStart(4, '0')}`,
+            `Product ${i}`,
+            ['Electronics', 'Clothing', 'Books', 'Home'][i % 4],
+            `$${(Math.random() * 500 + 10).toFixed(2)}`,
+            Math.floor(Math.random() * 100),
+          ];
+          break;
+
+        default:
+          row = [
+            `ID${i}`,
+            `Item ${i}`,
+            ['Active', 'Inactive'][i % 2],
+            new Date().toLocaleDateString(),
+          ];
+      }
+
+      rows.push(row);
+    }
+
+    return rows;
+  }
+
+  /**
+   * Generate gauge data
+   */
+  private generateGaugeData(entitySet: string, _config: any): any {
+    const gaugeTemplates: { [key: string]: any } = {
+      Customers: {
+        value: 87.5,
+        min: 0,
+        max: 100,
+        unit: '%',
+        label: 'Customer Satisfaction',
+        thresholds: [
+          { min: 0, max: 50, color: '#f5222d', label: 'Poor' },
+          { min: 50, max: 75, color: '#faad14', label: 'Good' },
+          { min: 75, max: 100, color: '#52c41a', label: 'Excellent' },
+        ],
+      },
+      Orders: {
+        value: 92.3,
+        min: 0,
+        max: 100,
+        unit: '%',
+        label: 'Order Fulfillment Rate',
+        thresholds: [
+          { min: 0, max: 70, color: '#f5222d', label: 'Low' },
+          { min: 70, max: 90, color: '#faad14', label: 'Medium' },
+          { min: 90, max: 100, color: '#52c41a', label: 'High' },
+        ],
+      },
+    };
+
+    return (
+      gaugeTemplates[entitySet] || {
+        value: Math.random() * 100,
+        min: 0,
+        max: 100,
+        unit: '%',
+        label: `${entitySet} Performance`,
+      }
+    );
+  }
+
+  /**
+   * Generate timeline data
+   */
+  private generateTimelineData(entitySet: string, query: any): any {
+    const events = [];
+    const count = query.top || 10;
+
+    for (let i = 1; i <= count; i++) {
+      const event = {
+        id: i,
+        title: `${entitySet} Event ${i}`,
+        description: `Important event related to ${entitySet.toLowerCase()}`,
+        date: new Date(2024, Math.floor(Math.random() * 12), Math.floor(Math.random() * 28) + 1),
+        type: ['info', 'success', 'warning', 'error'][i % 4],
+        icon: ['📊', '✅', '⚠️', '❌'][i % 4],
+      };
+      events.push(event);
+    }
+
+    return events.sort((a, b) => b.date.getTime() - a.date.getTime());
+  }
+
+  /**
+   * Generate generic data
+   */
+  private generateGenericData(entitySet: string, _query: any): any {
+    return {
+      entitySet,
+      recordCount: Math.floor(Math.random() * 1000) + 100,
+      lastUpdated: new Date().toISOString(),
+      status: 'active',
+    };
+  }
+
+  /**
+   * Prepare dashboard data sources
+   */
+  private async prepareDashboardDataSources(
+    widgets: WidgetConfig[],
+    datasources?: any[]
+  ): Promise<DataSourceMapping[]> {
+    const mappings: DataSourceMapping[] = [];
+
+    // Create mappings for widget data sources
+    widgets.forEach(widget => {
+      if (widget.dataKey) {
+        mappings.push({
+          widgetId: widget.id,
+          query: `${widget.dataKey}`,
+          refresh: 60, // Default refresh interval
         });
+      }
+    });
 
-        // Add shared data sources
-        if (datasources) {
-            datasources.forEach(ds => {
-                mappings.push({
-                    widgetId: ds.id,
-                    query: ds.query || ds.entitySet,
-                    refresh: ds.cacheTtl || 300
-                });
-            });
-        }
-
-        return mappings;
+    // Add shared data sources
+    if (datasources) {
+      datasources.forEach(ds => {
+        mappings.push({
+          widgetId: ds.id,
+          query: ds.query || ds.entitySet,
+          refresh: ds.cacheTtl || 300,
+        });
+      });
     }
 
-    /**
-     * Create widget components for layout
-     */
-    private createWidgetComponents(widgets: WidgetConfig[]): any[] {
-        return widgets.map(widget => ({
-            id: widget.id,
-            type: widget.type,
-            config: widget.config,
-            data: widget.config?.data
-        }));
-    }
+    return mappings;
+  }
 
-    /**
-     * Enhance dashboard result with SAP-specific functionality
-     */
-    private async enhanceDashboardResult(dashboardResult: UIRenderResult, params: any): Promise<UIRenderResult> {
-        // Add Chart.js and SAP-specific CSS
-        const sapCSS = this.generateSAPDashboardCSS(params.theme || 'sap_horizon');
+  /**
+   * Create widget components for layout
+   */
+  private createWidgetComponents(widgets: WidgetConfig[]): any[] {
+    return widgets.map(widget => ({
+      id: widget.id,
+      type: widget.type,
+      config: widget.config,
+      data: widget.config?.data,
+    }));
+  }
 
-        // Add Chart.js and SAP-specific JavaScript
-        const sapJS = this.generateSAPDashboardJS(params);
+  /**
+   * Enhance dashboard result with SAP-specific functionality
+   */
+  private async enhanceDashboardResult(
+    dashboardResult: UIRenderResult,
+    params: any
+  ): Promise<UIRenderResult> {
+    // Add Chart.js and SAP-specific CSS
+    const sapCSS = this.generateSAPDashboardCSS(params.theme || 'sap_horizon');
 
-        return {
-            ...dashboardResult,
-            css: (dashboardResult.css || '') + sapCSS,
-            javascript: (dashboardResult.javascript || '') + sapJS
-        };
-    }
+    // Add Chart.js and SAP-specific JavaScript
+    const sapJS = this.generateSAPDashboardJS(params);
 
-    /**
-     * Generate SAP-specific CSS for dashboard
-     */
-    private generateSAPDashboardCSS(theme: string): string {
-        return `
+    return {
+      ...dashboardResult,
+      css: (dashboardResult.css || '') + sapCSS,
+      javascript: (dashboardResult.javascript || '') + sapJS,
+    };
+  }
+
+  /**
+   * Generate SAP-specific CSS for dashboard
+   */
+  private generateSAPDashboardCSS(theme: string): string {
+    return `
             /* Chart.js CDN - Include in head */
             @import url('https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.min.css');
 
@@ -978,13 +1081,13 @@ Examples:
                 }
             }
         `;
-    }
+  }
 
-    /**
-     * Generate SAP-specific JavaScript for dashboard
-     */
-    private generateSAPDashboardJS(params: any): string {
-        return `
+  /**
+   * Generate SAP-specific JavaScript for dashboard
+   */
+  private generateSAPDashboardJS(params: any): string {
+    return `
             // Chart.js CDN - Include before this script
             // <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.min.js"></script>
 
@@ -1284,42 +1387,48 @@ Examples:
                 window.sapDashboard = new SAPDashboardManager(dashboardConfig);
             });
         `;
-    }
+  }
 
-    /**
-     * Create dashboard response object
-     */
-    private createDashboardResponse(dashboardResult: UIRenderResult, params: any, dataSources: DataSourceMapping[]): any {
-        return {
-            dashboardId: `sap-dashboard-${Date.now()}`,
-            title: params.title,
-            description: params.description,
-            layout: params.layout,
-            widgets: params.widgets,
-            dataSources: dataSources,
-            refreshInterval: params.refreshInterval,
-            theme: params.theme,
-            filters: params.filters,
-            exportOptions: params.exportOptions,
-            html: dashboardResult.html,
-            css: dashboardResult.css,
-            javascript: dashboardResult.javascript,
-            metadata: {
-                generated: new Date().toISOString(),
-                version: '1.0.0',
-                toolName: 'ui-dashboard-composer',
-                widgetCount: params.widgets.length,
-                dependencies: ['Chart.js 4.4.0']
-            }
-        };
-    }
+  /**
+   * Create dashboard response object
+   */
+  private createDashboardResponse(
+    dashboardResult: UIRenderResult,
+    params: any,
+    dataSources: DataSourceMapping[]
+  ): any {
+    return {
+      dashboardId: `sap-dashboard-${Date.now()}`,
+      title: params.title,
+      description: params.description,
+      layout: params.layout,
+      widgets: params.widgets,
+      dataSources: dataSources,
+      refreshInterval: params.refreshInterval,
+      theme: params.theme,
+      filters: params.filters,
+      exportOptions: params.exportOptions,
+      html: dashboardResult.html,
+      css: dashboardResult.css,
+      javascript: dashboardResult.javascript,
+      metadata: {
+        generated: new Date().toISOString(),
+        version: '1.0.0',
+        toolName: 'ui-dashboard-composer',
+        widgetCount: params.widgets.length,
+        dependencies: ['Chart.js 4.4.0'],
+      },
+    };
+  }
 
-    /**
-     * Check UI access permissions
-     */
-    private async checkUIAccess(requiredScope: string): Promise<{ hasAccess: boolean; reason?: string }> {
-        // In a real implementation, this would check the current user's JWT token
-        // For now, we'll return true (access granted)
-        return { hasAccess: true };
-    }
+  /**
+   * Check UI access permissions
+   */
+  private async checkUIAccess(
+    _requiredScope: string
+  ): Promise<{ hasAccess: boolean; reason?: string }> {
+    // In a real implementation, this would check the current user's JWT token
+    // For now, we'll return true (access granted)
+    return { hasAccess: true };
+  }
 }

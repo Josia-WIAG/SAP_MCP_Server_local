@@ -2,7 +2,7 @@ import { getDestination, HttpDestination } from '@sap-cloud-sdk/connectivity';
 import xsenv from '@sap/xsenv';
 import { Logger } from '../utils/logger.js';
 import { Config } from '../utils/config.js';
-import { SecureErrorHandler } from '../utils/secure-error-handler.js';
+
 import { JWTUtils } from '../utils/jwt-utils.js';
 import {
   DestinationContext,
