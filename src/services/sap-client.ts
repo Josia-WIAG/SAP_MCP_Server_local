@@ -15,8 +15,6 @@ export class SAPClient {
   setServiceAccessGuard(guard: (url: string) => void): void {
     this.serviceAccessGuard = guard;
   }
-  private designTimeDestination: HttpDestination | null = null;
-  private runtimeDestination: HttpDestination | null = null;
   private config: Config;
 
   constructor(
@@ -27,23 +25,15 @@ export class SAPClient {
   }
 
   /**
-   * Get destination based on operation context
+   * Resolve through the destination service on each call. The SDK owns token/cache expiry;
+   * retaining a resolved destination here would keep its proxy credentials indefinitely.
    */
   async getDestination(context: DestinationContext): Promise<HttpDestination> {
     const isRuntime = context.type === 'runtime' || isRuntimeOperation(context.operation!);
 
-    if (isRuntime) {
-      if (!this.runtimeDestination) {
-        this.runtimeDestination = await this.destinationService.getRuntimeDestination(context);
-      }
-      return this.runtimeDestination;
-    } else {
-      if (!this.designTimeDestination) {
-        this.designTimeDestination =
-          await this.destinationService.getDesignTimeDestination(context);
-      }
-      return this.designTimeDestination;
-    }
+    return isRuntime
+      ? this.destinationService.getRuntimeDestination(context)
+      : this.destinationService.getDesignTimeDestination(context);
   }
 
   /**
@@ -286,12 +276,13 @@ export class SAPClient {
   }
 
   /**
-   * Clear cached destinations (useful for configuration changes)
+   * @deprecated SAPClient no longer retains resolved destinations.
+   * Kept for compatibility; the SAP Cloud SDK manages its own cache lifecycle.
    */
   clearDestinationCache(): void {
-    this.designTimeDestination = null;
-    this.runtimeDestination = null;
-    this.logger.info('Destination cache cleared');
+    this.logger.debug(
+      'No SAPClient destination cache to clear; destinations are resolved on demand'
+    );
   }
 
   private handleError(error: unknown): Error {

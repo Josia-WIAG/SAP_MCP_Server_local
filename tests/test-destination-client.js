@@ -11,6 +11,92 @@ import { Logger } from '../dist/utils/logger.js';
 import { DestinationService } from '../dist/services/destination-service.js';
 import { SAPClient } from '../dist/services/sap-client.js';
 
+test('destination resolution does not pin expired proxy credentials for design-time or runtime', async () => {
+  const logger = { info() {}, warn() {}, error() {}, debug() {} };
+  const calls = [];
+  const expired = {
+    url: 'https://sap.invalid',
+    proxyConfiguration: {
+      headers: { 'Proxy-Authorization': 'Bearer expired-test-token' },
+    },
+  };
+  const renewed = {
+    url: 'https://sap.invalid',
+    proxyConfiguration: {
+      headers: { 'Proxy-Authorization': 'Bearer renewed-test-token' },
+    },
+  };
+  let destination = expired;
+  const sap = new SAPClient(
+    {
+      async getDesignTimeDestination(context) {
+        calls.push(['design-time', context]);
+        return destination;
+      },
+      async getRuntimeDestination(context) {
+        calls.push(['runtime', context]);
+        return destination;
+      },
+    },
+    logger
+  );
+  const contexts = [
+    { type: 'design-time', operation: 'discovery' },
+    { type: 'runtime', operation: 'read' },
+    { operation: 'create' },
+  ];
+  for (const context of contexts) {
+    destination = expired;
+    assert.equal(await sap.getDestination(context), expired);
+    destination = renewed;
+    assert.equal(await sap.getDestination(context), renewed);
+  }
+  assert.deepEqual(
+    calls.map(([type]) => type),
+    ['design-time', 'design-time', 'runtime', 'runtime', 'runtime', 'runtime']
+  );
+  assert.equal(calls[0][1], contexts[0]);
+  assert.equal(calls[2][1], contexts[1]);
+  destination = renewed;
+  assert.equal(await sap.getDestination_legacy(), renewed);
+  assert.deepEqual(calls.at(-1), ['design-time', { type: 'design-time', operation: 'discovery' }]);
+});
+
+test('JWT destination resolution preserves each user context and retries after a lookup failure', async () => {
+  const calls = [];
+  const logger = { info() {}, warn() {}, error() {}, debug() {} };
+  let failure = false;
+  const sap = new SAPClient(
+    {
+      async getDestinationWithJWT(context, jwt) {
+        calls.push({ context, jwt });
+        if (failure) throw new Error('Temporary destination lookup failure');
+        return { url: 'https://sap.invalid', jwt };
+      },
+    },
+    logger
+  );
+  const context = { type: 'runtime', operation: 'read' };
+  const [a, b] = await Promise.all([
+    sap.getDestinationWithJWT(context, 'user-a-test-token'),
+    sap.getDestinationWithJWT(context, 'user-b-test-token'),
+  ]);
+  assert.equal(a.jwt, 'user-a-test-token');
+  assert.equal(b.jwt, 'user-b-test-token');
+  assert.deepEqual(calls, [
+    { context, jwt: 'user-a-test-token' },
+    { context, jwt: 'user-b-test-token' },
+  ]);
+  failure = true;
+  await assert.rejects(sap.getDestinationWithJWT(context, 'user-a-test-token'), /Temporary/);
+  failure = false;
+  assert.equal(
+    (await sap.getDestinationWithJWT(context, 'user-a-test-token')).jwt,
+    'user-a-test-token'
+  );
+  assert.equal(calls.length, 4);
+});
+
 test('local SAP destinations send the configured client on HTTP requests', async () => {
   const keys = ['destinations', 'SAP_DESTINATION_NAME', 'SAP_USE_SINGLE_DESTINATION', 'LOG_LEVEL'];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
